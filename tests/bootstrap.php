@@ -146,4 +146,3 @@ foreach ([['default', true], ['test', true], ['default', false]] as [$connection
 // load schema from a SQL dump file with
 // use Cake\TestSuite\Fixture\SchemaLoader;
 // (new SchemaLoader())->loadSqlFiles('./tests/schema.sql', 'test');
-

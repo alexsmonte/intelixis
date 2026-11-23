@@ -56,3 +56,10 @@ webroot/img/logo/*
 
 # Destino autorizado do banco de testes (local)
 /config/test_target.local.php
+
+# Cache de testes automatizados
+/.phpunit.cache/
+
+# Fotografias e uploads de clientes
+/webroot/uploads/clientes/*
+!/webroot/uploads/clientes/.gitkeep

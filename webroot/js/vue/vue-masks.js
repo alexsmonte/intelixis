@@ -183,4 +183,4 @@
     } else {
         document.addEventListener('DOMContentLoaded', autoInit);
     }
-});
+})();
