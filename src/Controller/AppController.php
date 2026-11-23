@@ -61,9 +61,68 @@ class AppController extends Controller
     public function beforeFilter(\Cake\Event\EventInterface $event): void
     {
         parent::beforeFilter($event);
-        // for all controllers in our application, make index and view
-        // actions public, skipping the authentication check
-        //$this->Authentication->addUnauthenticatedActions(['index', 'view']);
+
+        // F04-CONTEXTO-AUTENTICADO: verificacao por requisicao.
+        // A identidade armazenada na sessao nao substitui o estado atual no banco.
+        $controller = (string)$this->request->getParam('controller');
+        $action = (string)$this->request->getParam('action');
+        if ($controller === 'Usuarios' && in_array($action, ['login', 'logout'], true)) {
+            return;
+        }
+
+        $identity = $this->request->getAttribute('identity');
+        if ($identity === null) {
+            // O AuthenticationComponent continua responsavel pela rota de login.
+            return;
+        }
+
+        $userId = (int)$identity->getIdentifier();
+        $session = $this->request->getSession();
+        $usuario = $userId > 0
+            ? $this->fetchTable('Usuarios')->find()
+                ->select(['Usuarios.id', 'Usuarios.conta_id', 'Usuarios.ativar'])
+                ->where(['Usuarios.id' => $userId])
+                ->first()
+            : null;
+
+        if ($usuario === null || !(bool)$usuario->ativar ||
+            ($session->check('Auth.id') && (int)$session->read('Auth.id') !== $userId)) {
+            // AUTH-008: revoga imediatamente identidade e contexto anteriores.
+            $this->Authentication->logout();
+            $session->destroy();
+            $event->setResult($this->redirect('/usuarios/login'));
+            return;
+        }
+
+        // A selecao precisa ser acessivel ANTES de definir o estabelecimento.
+        // Nao exime essa rota da verificacao de usuario ativo acima.
+        if ($controller === 'Estabelecimentos' && $action === 'selecionar') {
+            return;
+        }
+
+        $estabelecimentoId = (int)$session->read('Auth.Estabelecimento.id');
+        if ($estabelecimentoId <= 0) {
+            // AUTH-009/011: nenhuma operacao sem contexto ativo.
+            $event->setResult($this->redirect('/estabelecimentos/selecionar'));
+            return;
+        }
+
+        // Vinculo e ativacao sao reavaliados para impedir contexto revogado.
+        $vinculado = $this->fetchTable('UsuariosEstabelecimentos')->exists([
+            'UsuariosEstabelecimentos.usuario_id' => $userId,
+            'UsuariosEstabelecimentos.estabelecimento_id' => $estabelecimentoId,
+        ]);
+        $estabelecimentoValido = $vinculado && $this->fetchTable('Estabelecimentos')->exists([
+            'Estabelecimentos.id' => $estabelecimentoId,
+            'Estabelecimentos.conta_id' => (int)$usuario->conta_id,
+            'Estabelecimentos.ativar' => true,
+        ]);
+        if (!$estabelecimentoValido) {
+            $session->delete('Auth.Estabelecimento');
+            $session->delete('Auth.Assinatura');
+            $event->setResult($this->redirect('/estabelecimentos/selecionar'));
+            return;
+        }
     }
 
 }
