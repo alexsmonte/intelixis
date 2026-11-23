@@ -53,3 +53,6 @@ webroot/img/logo/*
 
 # Plugins com versionamento independente
 /plugins/AclManager/
+
+# Destino autorizado do banco de testes (local)
+/config/test_target.local.php

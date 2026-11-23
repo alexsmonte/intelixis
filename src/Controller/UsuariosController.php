@@ -255,6 +255,13 @@ class UsuariosController extends AppController
             // Caso só exista 1 estabelecimento, salva direto
             if (count($estabelecimentos) === 1) {
 
+                // AUTH-012: o controller preenche Auth antes do SessionAuthenticator.
+                // Rotaciona o ID somente na autenticação por credenciais, não em sessões existentes.
+                $authentication = $this->getRequest()->getAttribute('authentication');
+                if ($authentication->getAuthenticationProvider() instanceof \Authentication\Authenticator\FormAuthenticator) {
+                    $this->getRequest()->getSession()->renew();
+                }
+
                 $this->getRequest()->getSession()->write('Auth',$usuario);
                 $this->getRequest()->getSession()->write('Auth.Estabelecimento.id',$estabelecimentos[0]->id);
                 $this->getRequest()->getSession()->write('Auth.Estabelecimento.logo',$estabelecimentos[0]->logo);
@@ -280,10 +287,12 @@ class UsuariosController extends AppController
                 return $this->redirect(['controller' => 'Estabelecimentos', 'action' => 'selecionar']);
             }
 
-            $redirect = $this->request->getQuery('redirect', [
-                'controller' => 'Pages',
-                'action' => 'index',
-            ]);
+            // AUTH-013: aceita somente caminhos locais após o login.
+            $redirect = $this->request->getQuery('redirect');
+
+            if (!$this->isSafeLoginRedirect($redirect)) {
+                $redirect = ['controller' => 'Pages', 'action' => 'index'];
+            }
 
             return $this->redirect($redirect);
         }
@@ -292,6 +301,35 @@ class UsuariosController extends AppController
             $this->Flash->error(__('Login ou senha inválidos'));
         }
 
+    }
+
+    private function isSafeLoginRedirect(mixed $redirect): bool
+    {
+        if (!is_string($redirect) || !str_starts_with($redirect, '/') ||
+            str_contains($redirect, '\\') || preg_match('/[\x00-\x20\x7f]/', $redirect)) {
+            return false;
+        }
+
+        // Inspeciona somente o caminho: parâmetros de uma rota interna
+        // continuam permitidos, sem transformar o destino original.
+        $path = substr($redirect, 0, strcspn($redirect, '?#'));
+
+        // Detecta barras e caracteres de controle ocultos por percent-encoding.
+        // Limita a decodificação e rejeita destinos ambíguos.
+        for ($i = 0; $i < 8; $i++) {
+            if (!str_starts_with($path, '/') || str_starts_with($path, '//') ||
+                str_contains($path, '\\') || preg_match('/[\x00-\x20\x7f]/', $path)) {
+                return false;
+            }
+
+            $decoded = rawurldecode($path);
+            if ($decoded === $path) {
+                return true;
+            }
+            $path = $decoded;
+        }
+
+        return false;
     }
 
     public function logout()

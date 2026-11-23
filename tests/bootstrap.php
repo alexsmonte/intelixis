@@ -19,7 +19,6 @@ use Cake\Chronos\Chronos;
 use Cake\Core\Configure;
 use Cake\Datasource\ConnectionManager;
 use Cake\TestSuite\ConnectionHelper;
-use Migrations\TestSuite\Migrator;
 
 /**
  * Test runner bootstrap.
@@ -55,11 +54,87 @@ Chronos::setTestNow(Chronos::now());
 // Fixate sessionid early on, as php7.2+
 // does not allow the sessionid to be set after stdout
 // has been written to.
-session_id('cli');
+if (PHP_SAPI === 'cli' || PHP_SAPI === 'phpdbg') {
+    session_id('cli');
+}
 
 // Connection aliasing needs to happen before migrations are run.
 // Otherwise, table objects inside migrations would use the default datasource
+//ConnectionHelper::addTestAliases();
+// Validação obrigatória do ambiente de testes.
+// Destino autorizado dos testes: configuração local independente, não versionada.
+$testTargetFile = dirname(__DIR__) . '/config/test_target.local.php';
+if (!is_file($testTargetFile)) {
+    throw new \RuntimeException('TESTES BLOQUEADOS: destino local não configurado.');
+}
+$testTarget = require $testTargetFile;
+if (!is_array($testTarget) ||
+    !is_string($testTarget['host'] ?? null) || $testTarget['host'] === '' ||
+    !is_int($testTarget['port'] ?? null) || $testTarget['port'] < 1 || $testTarget['port'] > 65535 ||
+    !is_string($testTarget['username'] ?? null) || $testTarget['username'] === '') {
+    throw new \RuntimeException('TESTES BLOQUEADOS: destino local inválido.');
+}
+
+$testConfig = ConnectionManager::getConfig('test');
+
+if (
+    empty($testConfig) ||
+    ($testConfig['database'] ?? null) !== 'intelixis_test' ||
+    ($testConfig['host'] ?? null) !== $testTarget['host'] ||
+    (int) ($testConfig['port'] ?? 0) !== $testTarget['port'] ||
+    ($testConfig['username'] ?? null) !== $testTarget['username']
+) {
+    throw new \RuntimeException(
+        'TESTES BLOQUEADOS: configuração do banco de testes inválida.'
+    );
+}
+
+// Bloqueia conexões adicionais ainda não homologadas.
+$conexoesPermitidas = [
+    'default',
+    'test',
+    'debug_kit',
+    'test_debug_kit',
+];
+
+if (array_diff(ConnectionManager::configured(), $conexoesPermitidas)) {
+    throw new \RuntimeException(
+        'TESTES BLOQUEADOS: existem conexões adicionais não homologadas.'
+    );
+}
+
+// Confirma o banco efetivamente conectado.
+$databaseInfo = ConnectionManager::get('test')
+    ->execute('SELECT current_database() AS banco, current_user AS usuario')
+    ->fetch('assoc');
+
+if (($databaseInfo['banco'] ?? null) !== 'intelixis_test' ||  ($databaseInfo['usuario'] ?? null) !== $testTarget['username']) {
+    throw new \RuntimeException(
+        'TESTES BLOQUEADOS: conexão com banco não autorizado.'
+    );
+}
+
+// Substitui também a configuração original de default
+// exclusivamente durante a execução dos testes.
+ConnectionManager::drop('default');
+ConnectionManager::setConfig('default', $testConfig);
+
+// Redirecionamento padrão do CakePHP.
 ConnectionHelper::addTestAliases();
+
+// Confirma o destino das conexões utilizadas pelo CakePHP.
+foreach ([['default', true], ['test', true], ['default', false]] as [$connectionName, $useAliases]) {
+
+    $database = ConnectionManager::get($connectionName, $useAliases)
+        ->execute('SELECT current_database() AS banco')
+        ->fetch('assoc');
+
+    if (($database['banco'] ?? null) !== 'intelixis_test') {
+        throw new \RuntimeException(
+            'TESTES BLOQUEADOS: conexão insegura: ' . $connectionName
+        );
+    }
+}
 
 // Use migrations to build test database schema.
 //
@@ -72,4 +147,3 @@ ConnectionHelper::addTestAliases();
 // use Cake\TestSuite\Fixture\SchemaLoader;
 // (new SchemaLoader())->loadSqlFiles('./tests/schema.sql', 'test');
 
-(new Migrator())->run();
