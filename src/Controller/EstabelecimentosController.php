@@ -159,9 +159,79 @@ class EstabelecimentosController extends AppController
         return $this->redirect(['action' => 'index']);
     }
 
+    /**
+     * F03: escolhe ou troca o estabelecimento autorizado da conta autenticada.
+     * O POST e protegido pelo middleware CSRF da aplicacao.
+     */
     public function selecionar()
     {
+        $this->request->allowMethod(['get', 'post']);
+        $identity = $this->request->getAttribute('identity');
+        if ($identity === null) {
+            return $this->redirect(['controller' => 'Usuarios', 'action' => 'login']);
+        }
 
+        $userId = (int)$identity->getIdentifier();
+        $usuario = $this->fetchTable('Usuarios')->find()
+            ->where(['Usuarios.id' => $userId, 'Usuarios.ativar' => true])
+            ->firstOrFail();
+
+        // O usuario so pode escolher clinicas ATIVAS, da propria conta e
+        // vinculadas explicitamente a ele. Nao confiar no ID enviado no POST.
+        $estabelecimentos = $this->Estabelecimentos->find()
+            ->innerJoinWith('Usuarios', static fn($q) => $q->where(['Usuarios.id' => $userId]))
+            ->where([
+                'Estabelecimentos.conta_id' => $usuario->conta_id,
+                'Estabelecimentos.ativar' => true,
+            ])
+            ->orderBy(['Estabelecimentos.nome_fantasia' => 'ASC'])
+            ->all()->toList();
+
+        if ($this->request->is('post')) {
+            $pedido = filter_var(
+                $this->request->getData('estabelecimento_id'),
+                FILTER_VALIDATE_INT,
+                ['options' => ['min_range' => 1]]
+            );
+            $selecionado = null;
+            if ($pedido !== false) {
+                foreach ($estabelecimentos as $estabelecimento) {
+                    if ((int)$estabelecimento->id === $pedido) {
+                        $selecionado = $estabelecimento;
+                        break;
+                    }
+                }
+            }
+            if ($selecionado === null) {
+                throw new \Cake\Http\Exception\ForbiddenException('Estabelecimento nao autorizado.');
+            }
+
+            $session = $this->request->getSession();
+            // Nao transportar dados de uma clinica para a proxima.
+            $session->delete('Auth.Estabelecimento');
+            $session->delete('Auth.Assinatura');
+            unset($usuario->password);
+            $session->write('Auth', $usuario);
+            $campos = [
+                'id', 'logo', 'nome_fantasia', 'cpf_cnpj', 'logradouro',
+                'numero', 'cep', 'complemento', 'telefone', 'celular',
+                'telefone_opcional', 'cidade', 'uf', 'retorno_atendimento',
+            ];
+            $contexto = [];
+            foreach ($campos as $campo) {
+                $contexto[$campo] = $selecionado->{$campo};
+            }
+            $session->write('Auth.Estabelecimento', $contexto);
+            $session->write('Auth.Assinatura.id', $selecionado->assinatura_id);
+            // Rotaciona o identificador ao assumir ou trocar de clinica.
+            $session->renew();
+
+            return $this->redirect('/dashboard');
+        }
+
+        $this->viewBuilder()->setLayout('entrada');
+        $title = 'Selecionar estabelecimento';
+        $this->set(compact('estabelecimentos', 'title'));
     }
 
     public function configuracoes()

@@ -1,5 +1,13 @@
 <nav class="sidebar-nav">
     <ul id="sidebarnav" class="mb-0">
+        <!-- F03: troca autorizada de estabelecimento (sempre exige novo POST). -->
+        <li class="sidebar-item">
+            <a class="sidebar-link primary-hover-bg"
+               href="<?= $this->Url->build(['controller' => 'Estabelecimentos', 'action' => 'selecionar']) ?>">
+                <span class="aside-icon p-2 bg-primary-subtle rounded-1"><i class="fa-solid fa-arrows-rotate"></i></span>
+                <span class="hide-menu ps-1">Trocar estabelecimento</span>
+            </a>
+        </li>
 
         <!-- ============================= -->
         <!-- Home -->
