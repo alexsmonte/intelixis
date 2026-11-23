@@ -79,16 +79,13 @@ class ClientesController extends AppController
             $data['clientes_convenios'] = $this->normalizarConveniosCliente($data['clientes_convenios'] ?? [], []);
             unset($data['estabelecimento_id'], $data['estabelecimento'], $data['id']);
 
+            $foto = $this->prepararFotoCliente($data['foto_base64'] ?? null);
+            unset($data['foto'], $data['foto_base64'], $data['foto_remover']);
             $cliente = $this->Clientes->patchEntity($cliente, $data, ['associated' => ['ClientesConvenios']]);
             $cliente->estabelecimento_id = $this->getRequest()->getSession()->read('Auth.Estabelecimento.id');
             $cliente->foto = false;
 
-            if ($this->Clientes->save($cliente, ['associated' => ['ClientesConvenios']])) {
-                // Agora temos o ID — salva a foto no storage protegido
-                if ($this->_salvarFotoCliente($data, $cliente->id)) {
-                    $cliente->foto = true;
-                    $this->Clientes->save($cliente);
-                }
+            if ($this->salvarClienteComFoto($cliente, $foto, false)) {
 
                 if ($this->request->is('ajax')) {
                     return $this->response
@@ -148,17 +145,15 @@ class ClientesController extends AppController
             );
             unset($data['estabelecimento_id'], $data['estabelecimento'], $data['id']);
 
-            // Processa nova foto (sobrescreve avatar.jpg)
-            if ($this->_salvarFotoCliente($data, $cliente->id)) {
-                $data['foto'] = true;
-            } elseif (!empty($data['foto_remover']) && $data['foto_remover'] === '1') {
-                $this->_removerFotoCliente($cliente->id);
-                $data['foto'] = false;
+            $foto = $this->prepararFotoCliente($data['foto_base64'] ?? null);
+            $remover = in_array($data['foto_remover'] ?? null, ['1', 1, true], true);
+            if ($remover && $foto !== null) {
+                throw new BadRequestException('Escolha entre remover ou substituir a fotografia.');
             }
-
+            unset($data['foto'], $data['foto_base64'], $data['foto_remover']);
             $cliente = $this->Clientes->patchEntity($cliente, $data, ['associated' => ['ClientesConvenios']]);
 
-            if ($this->Clientes->save($cliente, ['associated' => ['ClientesConvenios']])) {
+            if ($this->salvarClienteComFoto($cliente, $foto, $remover)) {
                 $this->Flash->success(__('Cliente atualizado com sucesso.'));
                 return $this->redirect(['action' => 'index']);
             }
@@ -251,6 +246,9 @@ class ClientesController extends AppController
     public function foto($id = null)
     {
         $this->request->allowMethod(['get']);
+        if (!$this->getRequest()->getSession()->read('Auth.Estabelecimento.id')) {
+            throw new ForbiddenException('Selecione um estabelecimento.');
+        }
 
         $cliente = $this->Clientes->find()
             ->where([
@@ -260,49 +258,188 @@ class ClientesController extends AppController
             ])
             ->firstOrFail();
 
-        $path = ROOT . DS . 'storage' . DS . 'clientes' . DS . $cliente->id . DS . 'imagens' . DS . 'avatar.jpg';
+        $path = $this->diretorioFotoCliente($cliente->id) . DS . 'avatar.jpg';
 
-        if (!file_exists($path)) {
+        if (!is_file($path) || !is_readable($path) || is_link($path)) {
+            throw new NotFoundException();
+        }
+        $info = @getimagesize($path);
+        $mime = $info['mime'] ?? '';
+        if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
             throw new NotFoundException();
         }
 
-        return $this->response->withFile($path, ['download' => false]);
+        return $this->response->withFile($path, ['download' => false])
+            ->withHeader('Content-Type', $mime)
+            ->withHeader('Cache-Control', 'private, no-store, max-age=0')
+            ->withHeader('X-Content-Type-Options', 'nosniff');
     }
 
     /**
-     * Salva a foto do cliente em storage/clientes/{id}/imagens/avatar.jpg.
-     * Retorna true se uma foto foi salva, false caso contrário.
+     * Permite redirecionar arquivos de fotografia exclusivamente em testes CLI.
+     * Nunca aceita este override no servidor web ou fora de intelixis_test.
      */
-    private function _salvarFotoCliente(array $data, $clienteId): bool
+    private function diretorioFotoCliente(int|string $clienteId): string
     {
-        if (empty($data['foto_base64'])) {
-            return false;
+        $base = ROOT . DS . 'storage';
+        $teste = \Cake\Core\Configure::read('Intelixis.testPhotoStorageRoot');
+        if ($teste !== null) {
+            $temporarios = realpath(sys_get_temp_dir());
+            $caminho = is_string($teste) ? realpath($teste) : false;
+            if (PHP_SAPI !== 'cli'
+                || ($this->Clientes->getConnection()
+                    ->execute('SELECT current_database() AS banco')
+                    ->fetch('assoc')['banco'] ?? null) !== 'intelixis_test'
+                || $temporarios === false || $caminho === false
+                || !str_starts_with($caminho, $temporarios . DS . 'intelixis-fotos-teste-')) {
+                throw new \RuntimeException('Armazenamento de fotografias de teste fora do ambiente autorizado.');
+            }
+            $base = $caminho;
         }
+        return $base . DS . 'clientes' . DS . $clienteId . DS . 'imagens';
+    }
 
-        $base64 = $data['foto_base64'];
-        if (!preg_match('/^data:image\/\w+;base64,/', $base64)) {
-            return false;
+    /** Valida e recodifica a imagem antes de qualquer alteracao no banco/disco. */
+    private function prepararFotoCliente(mixed $entrada): ?string
+    {
+        if ($entrada === null || $entrada === '') {
+            return null;
         }
-
-        $dir = ROOT . DS . 'storage' . DS . 'clientes' . DS . $clienteId . DS . 'imagens';
-        if (!is_dir($dir)) {
-            mkdir($dir, 0755, true);
+        $limite = 5 * 1024 * 1024;
+        if (!is_string($entrada) || strlen($entrada) > 4 * (int)ceil($limite / 3) + 64
+            || !preg_match('~\Adata:(image/(?:jpeg|png|webp));base64,~', $entrada, $m)) {
+            throw new BadRequestException('Fotografia inválida ou acima de 5 MiB.');
         }
-
-        $imageData = base64_decode(substr($base64, strpos($base64, ',') + 1));
-        file_put_contents($dir . DS . 'avatar.jpg', $imageData);
-        return true;
+        $payload = substr($entrada, strlen($m[0]));
+        $bytes = base64_decode($payload, true);
+        if ($bytes === false || $bytes === '' || strlen($bytes) > $limite || base64_encode($bytes) !== $payload) {
+            throw new BadRequestException('Conteúdo da fotografia inválido.');
+        }
+        $info = @getimagesizefromstring($bytes);
+        if (!$info || ($info['mime'] ?? '') !== $m[1] || $info[0] < 1 || $info[1] < 1
+            || $info[0] > 4096 || $info[1] > 4096 || $info[0] * $info[1] > 12000000) {
+            throw new BadRequestException('Formato ou dimensões da fotografia inválidos.');
+        }
+        if (!function_exists('imagecreatefromstring')) {
+            throw new \RuntimeException('Extensão GD indisponível no PHP.');
+        }
+        $imagem = @imagecreatefromstring($bytes);
+        if ($imagem === false) {
+            throw new BadRequestException('Não foi possível decodificar a fotografia.');
+        }
+        $proporcao = min(1, 1024 / max($info[0], $info[1]));
+        $largura = max(1, (int)round($info[0] * $proporcao));
+        $altura = max(1, (int)round($info[1] * $proporcao));
+        $destino = imagecreatetruecolor($largura, $altura);
+        if (!$destino) {
+            throw new \RuntimeException('Falha ao preparar a fotografia.');
+        }
+        imagefill($destino, 0, 0, imagecolorallocate($destino, 255, 255, 255));
+        if (!imagecopyresampled($destino, $imagem, 0, 0, 0, 0, $largura, $altura, $info[0], $info[1])) {
+            throw new \RuntimeException('Falha ao redimensionar a fotografia.');
+        }
+        ob_start();
+        try {
+            $ok = imagejpeg($destino, null, 85);
+            $jpeg = ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+        if (!$ok || !is_string($jpeg) || $jpeg === '') {
+            throw new \RuntimeException('Falha ao codificar a fotografia.');
+        }
+        return $jpeg;
     }
 
     /**
-     * Remove a foto do cliente do storage.
+     * Grava cadastro e arquivo na mesma operacao logica. O rollback do arquivo
+     * usa copia de seguranca local; nao altera o arquivo se o save for rejeitado.
      */
-    private function _removerFotoCliente($clienteId): void
+    private function salvarClienteComFoto(\App\Model\Entity\Cliente $cliente, ?string $jpeg, bool $remover): bool
     {
-        $path = ROOT . DS . 'storage' . DS . 'clientes' . DS . $clienteId . DS . 'imagens' . DS . 'avatar.jpg';
-        if (file_exists($path)) {
-            unlink($path);
+        if ($jpeg === null && !$remover) {
+            return (bool)$this->Clientes->save($cliente, ['associated' => ['ClientesConvenios']]);
         }
+        $db = $this->Clientes->getConnection();
+        $path = $backup = $temporario = null;
+        $alterado = false;
+        try {
+            $resultado = $db->transactional(function () use ($db, $cliente, $jpeg, $remover, &$path, &$backup, &$temporario, &$alterado) {
+                if (!$cliente->isNew()) {
+                    // Serializa alteracoes de foto do mesmo cliente.
+                    $linha = $db->execute('SELECT id FROM clientes WHERE id = :id AND estabelecimento_id = :est FOR UPDATE',
+                        ['id' => $cliente->id, 'est' => $cliente->estabelecimento_id])->fetch('assoc');
+                    if (!$linha) {
+                        throw new NotFoundException();
+                    }
+                }
+                $cliente->foto = $jpeg !== null;
+                if (!$this->Clientes->save($cliente, ['associated' => ['ClientesConvenios']])) {
+                    return false;
+                }
+                $dir = $this->diretorioFotoCliente($cliente->id);
+                $path = $dir . DS . 'avatar.jpg';
+                if (is_link($path)) {
+                    throw new \RuntimeException('Caminho da fotografia inválido.');
+                }
+                if ($remover && !file_exists($path)) {
+                    return true;
+                }
+                if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
+                    throw new \RuntimeException('Não foi possível criar o diretório da fotografia.');
+                }
+                if (file_exists($path)) {
+                    $backup = $this->arquivoTemporarioFoto($dir);
+                    if (!is_file($path) || !@copy($path, $backup)) {
+                        throw new \RuntimeException('Não foi possível preservar a fotografia anterior.');
+                    }
+                }
+                if ($jpeg !== null) {
+                    $temporario = $this->arquivoTemporarioFoto($dir);
+                    if (@file_put_contents($temporario, $jpeg) !== strlen($jpeg) || !@rename($temporario, $path)) {
+                        throw new \RuntimeException('Não foi possível gravar a fotografia.');
+                    }
+                    $temporario = null;
+                } elseif (!@unlink($path)) {
+                    throw new \RuntimeException('Não foi possível remover a fotografia.');
+                }
+                $alterado = true;
+                return true;
+            });
+            if ($resultado === false && $alterado) {
+                throw new \RuntimeException('Transação da fotografia rejeitada.');
+            }
+        } catch (\Throwable $erro) {
+            if ($alterado && $path !== null) {
+                $restaurado = $backup !== null ? @rename($backup, $path) : @unlink($path);
+                if (!$restaurado) {
+                    // Mantem backup para recuperacao manual em caso de falha de disco.
+                    \Cake\Log\Log::error('Falha ao restaurar fotografia do cliente ID ' . $cliente->id);
+                    $backup = null;
+                }
+            }
+            \Cake\Log\Log::error('Falha na operação de fotografia do cliente. Classe: ' . get_class($erro));
+            throw $erro;
+        } finally {
+            foreach ([$backup, $temporario] as $arquivo) {
+                if ($arquivo !== null && is_file($arquivo)) {
+                    @unlink($arquivo);
+                }
+            }
+        }
+        return (bool)$resultado;
+    }
+
+    private function arquivoTemporarioFoto(string $dir): string
+    {
+        $arquivo = @tempnam($dir, '.foto-');
+        if ($arquivo === false || realpath(dirname($arquivo)) !== realpath($dir)) {
+            if (is_string($arquivo)) {
+                @unlink($arquivo);
+            }
+            throw new \RuntimeException('Não foi possível preparar o arquivo da fotografia.');
+        }
+        return $arquivo;
     }
 
     /**

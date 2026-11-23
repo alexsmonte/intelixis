@@ -119,7 +119,7 @@ use Cake\Core\Configure;
                                     class="img-fluid rounded-circle" alt="spike-img" />
                                 <div>
                                     <?php
-$nomeCompleto = $this->request->getSession()->read('Usuario.nome_completo');
+$nomeCompleto = (string)($this->request->getSession()->read('Usuario.nome_completo') ?? '');
 $primeiroNome = explode(' ', trim($nomeCompleto))[0] ?? '';
 ?>
                                     <h5 class="mb-1">

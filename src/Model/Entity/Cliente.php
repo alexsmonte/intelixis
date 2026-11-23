@@ -62,7 +62,7 @@ class Cliente extends Entity
         'estabelecimento' => true,
         'agendamentos' => true,
         'clientes_convenios' => true,
-        'foto' => true,
+        'foto' => false,
     ];
 
     protected function _getFoto(): bool

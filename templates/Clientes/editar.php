@@ -64,7 +64,7 @@ $this->BreadcrumbsPlus->add([['title' => 'Clientes', 'url' => ['controller' => '
                     </div>
                     <input type="hidden" name="foto_base64" id="fotoBase64Input" />
                     <input type="hidden" name="foto_remover" id="fotoRemoverInput" value="0" />
-                    <input type="file" id="fotoFileInput" accept="image/*" style="display:none;" onchange="onFotoFileSelected(this)" />
+                    <input type="file" id="fotoFileInput" accept="image/jpeg,image/png,image/webp" style="display:none;" onchange="onFotoFileSelected(this)" />
                 </div>
                 <!-- /Widget de Foto -->
 
