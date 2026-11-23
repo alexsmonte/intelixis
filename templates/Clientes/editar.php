@@ -182,6 +182,7 @@ $this->BreadcrumbsPlus->add([['title' => 'Clientes', 'url' => ['controller' => '
                         $conveniosIniciais[] = [
                             'id' => $cc->id,
                             'convenio_id' => $cc->convenio_id,
+                            'convenio_nome' => $cc->convenio->nome ?? '',
                             'numero_carteirinha' => $cc->numero_carteirinha,
                             'nome_titular' => $cc->nome_titular,
                             'cpf_titular' => $cc->cpf_titular,

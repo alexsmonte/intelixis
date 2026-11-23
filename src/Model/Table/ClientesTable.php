@@ -56,10 +56,11 @@ class ClientesTable extends Table
         $this->hasMany('Agendamentos', [
             'foreignKey' => 'cliente_id',
         ]);
+
         $this->hasMany('ClientesConvenios', [
             'foreignKey' => 'cliente_id',
             'dependent' => true,
-            'saveStrategy' => 'replace',
+            'saveStrategy' => 'append',
         ]);
     }
 

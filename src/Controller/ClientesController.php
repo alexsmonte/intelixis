@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace App\Controller;
 use App\Controller\Traits\SearchableTrait;
 use Cake\Http\Exception\NotFoundException;
+use Cake\Http\Exception\BadRequestException;
+use Cake\Http\Exception\ForbiddenException;
 use Cake\I18n\FrozenDate;
 /**
  * Clientes Controller
@@ -74,9 +76,8 @@ class ClientesController extends AppController
             if (!empty($data['data_nascimento'])) {
                 $data['data_nascimento'] = new FrozenDate($data['data_nascimento']);
             }
-            if (!isset($data['clientes_convenios']) || !is_array($data['clientes_convenios'])) {
-                $data['clientes_convenios'] = [];
-            }
+            $data['clientes_convenios'] = $this->normalizarConveniosCliente($data['clientes_convenios'] ?? [], []);
+            unset($data['estabelecimento_id'], $data['estabelecimento'], $data['id']);
 
             $cliente = $this->Clientes->patchEntity($cliente, $data, ['associated' => ['ClientesConvenios']]);
             $cliente->estabelecimento_id = $this->getRequest()->getSession()->read('Auth.Estabelecimento.id');
@@ -107,7 +108,10 @@ class ClientesController extends AppController
         $estabelecimentos = $this->Clientes->Estabelecimentos->find('list', limit: 200)->all();
         $convenios = $this->Clientes->ClientesConvenios->Convenios
             ->find('list', keyField: 'id', valueField: 'nome')
-            ->where(['Convenios.ativar' => true])
+            ->where([
+                'Convenios.ativar' => true,
+                'Convenios.estabelecimento_id' => $this->getRequest()->getSession()->read('Auth.Estabelecimento.id'),
+            ])
             ->orderBy(['Convenios.nome' => 'ASC'])
             ->all();
         $title = 'Cadastrar Cliente';
@@ -124,10 +128,13 @@ class ClientesController extends AppController
      */
     public function editar($id = null)
     {
-        $cliente = $this->Clientes->get($id, [
-            'conditions' => ['estabelecimento_id' => $this->getRequest()->getSession()->read('Auth.Estabelecimento.id')],
-            'contain' => ['ClientesConvenios'],
-        ]);
+        $cliente = $this->Clientes->find()
+            ->where([
+                'Clientes.id' => $id,
+                'Clientes.estabelecimento_id' => $this->getRequest()->getSession()->read('Auth.Estabelecimento.id'),
+            ])
+            ->contain(['ClientesConvenios.Convenios'])
+            ->firstOrFail();
 
         if ($this->request->is(['patch', 'post', 'put'])) {
             $data = $this->request->getData();
@@ -135,9 +142,11 @@ class ClientesController extends AppController
             if (!empty($data['data_nascimento'])) {
                 $data['data_nascimento'] = new FrozenDate($data['data_nascimento']);
             }
-            if (!isset($data['clientes_convenios']) || !is_array($data['clientes_convenios'])) {
-                $data['clientes_convenios'] = [];
-            }
+            $data['clientes_convenios'] = $this->normalizarConveniosCliente(
+                $data['clientes_convenios'] ?? [],
+                $cliente->clientes_convenios ?? []
+            );
+            unset($data['estabelecimento_id'], $data['estabelecimento'], $data['id']);
 
             // Processa nova foto (sobrescreve avatar.jpg)
             if ($this->_salvarFotoCliente($data, $cliente->id)) {
@@ -159,11 +168,81 @@ class ClientesController extends AppController
         $estabelecimentos = $this->Clientes->Estabelecimentos->find('list', limit: 200)->all();
         $convenios = $this->Clientes->ClientesConvenios->Convenios
             ->find('list', keyField: 'id', valueField: 'nome')
-            ->where(['Convenios.ativar' => true])
+            ->where([
+                'Convenios.ativar' => true,
+                'Convenios.estabelecimento_id' => $this->getRequest()->getSession()->read('Auth.Estabelecimento.id'),
+            ])
             ->orderBy(['Convenios.nome' => 'ASC'])
             ->all();
         $title = 'Editar Cliente';
         $this->set(compact('cliente', 'estabelecimentos', 'convenios', 'title'));
+    }
+
+    /**
+     * Vínculos existentes preservam os dados originais. Apenas o status pode mudar.
+     * Ausência de uma linha não implica exclusão ou cancelamento.
+     */
+    private function normalizarConveniosCliente(mixed $linhas, array $existentes): array
+    {
+        $estabelecimentoId = $this->getRequest()->getSession()->read('Auth.Estabelecimento.id');
+        if (!$estabelecimentoId) {
+            throw new ForbiddenException('Selecione um estabelecimento.');
+        }
+        if (!is_array($linhas)) {
+            throw new BadRequestException('Convênios inválidos.');
+        }
+
+        $porId = [];
+        foreach ($existentes as $existente) {
+            $porId[$existente->id] = $existente;
+        }
+        $vistos = [];
+        $resultado = [];
+        $camposNovos = array_flip([
+            'convenio_id', 'numero_carteirinha', 'nome_titular', 'cpf_titular',
+            'is_titular', 'grau_dependencia', 'plano', 'data_inicio', 'data_validade',
+            'acomodacao', 'abrangencia', 'status', 'observacoes',
+        ]);
+        foreach ($linhas as $linha) {
+            if (!is_array($linha)) {
+                throw new BadRequestException('Convênio inválido.');
+            }
+            $status = $linha['status'] ?? 'ATIVO';
+            if (!in_array($status, ['ATIVO', 'SUSPENSO', 'CANCELADO'], true)) {
+                throw new BadRequestException('Status de convênio inválido.');
+            }
+            if (isset($linha['id']) && $linha['id'] !== '') {
+                $id = filter_var($linha['id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                if ($id === false || !isset($porId[$id]) || isset($vistos[$id])) {
+                    throw new BadRequestException('Vínculo de convênio inválido.');
+                }
+                $vistos[$id] = true;
+                $status = $linha['status'] ?? $porId[$id]->status;
+                if ($status === 'ATIVO' && $porId[$id]->status !== 'ATIVO') {
+                    $this->validarConvenioDisponivel($porId[$id]->convenio_id, $estabelecimentoId);
+                }
+                $resultado[] = ['id' => $id, 'status' => $status];
+                continue;
+            }
+            $novo = array_intersect_key($linha, $camposNovos);
+            $this->validarConvenioDisponivel($novo['convenio_id'] ?? null, $estabelecimentoId);
+            $novo['status'] = $status;
+            $resultado[] = $novo;
+        }
+
+        return $resultado;
+    }
+
+    private function validarConvenioDisponivel(mixed $id, mixed $estabelecimentoId): void
+    {
+        $id = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($id === false || !$this->Clientes->ClientesConvenios->Convenios->exists([
+            'Convenios.id' => $id,
+            'Convenios.estabelecimento_id' => $estabelecimentoId,
+            'Convenios.ativar' => true,
+        ])) {
+            throw new BadRequestException('Convênio indisponível para este estabelecimento.');
+        }
     }
 
     /**

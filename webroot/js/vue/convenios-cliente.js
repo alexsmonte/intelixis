@@ -37,6 +37,7 @@
             _uid: ++uidCounter,
             id:                 dados.id                 || null,
             convenio_id:        dados.convenio_id        ? String(dados.convenio_id) : '',
+            convenio_nome:      dados.convenio_nome      || '',
             numero_carteirinha: dados.numero_carteirinha || '',
             nome_titular:       dados.nome_titular       || '',
             cpf_titular:        dados.cpf_titular        ? formatarCpf(dados.cpf_titular) : '',
@@ -99,7 +100,12 @@
                     }
 
                     function removerLinha(idx) {
-                        const uid = linhas.value[idx]._uid;
+                        const linha = linhas.value[idx];
+                        if (linha.id) {
+                            linha.status = 'CANCELADO';
+                            return;
+                        }
+                        const uid = linha._uid;
                         const $select = $(el).find(`.convenio-select2[data-uid="${uid}"]`);
                         if ($select.hasClass('select2-hidden-accessible')) {
                             $select.select2('destroy');
@@ -150,16 +156,26 @@
                                     class="btn btn-sm btn-outline-danger rounded-pill d-flex align-items-center gap-1"
                                     @click="removerLinha(idx)"
                                 >
-                                    <span v-html="svgTrash"></span> Remover
+                                    <span v-html="svgTrash"></span> {{ linha.id ? 'Cancelar vínculo' : 'Remover' }}
                                 </button>
                             </div>
 
-                            <div class="row g-3">
+                            <div v-if="linha.id" class="mb-3">
+                                <label class="form-label">Status do vínculo</label>
+                                <select class="form-select" :name="'clientes_convenios[' + idx + '][status]'" v-model="linha.status">
+                                    <option value="ATIVO">Ativo</option>
+                                    <option value="SUSPENSO">Suspenso</option>
+                                    <option value="CANCELADO">Cancelado</option>
+                                </select>
+                                <small class="text-muted">Dados originais preservados. Para trocar a carteirinha, adicione outro vínculo.</small>
+                            </div>
+                            <fieldset :disabled="!!linha.id" class="row g-3">
 
                                 <!-- Linha 1: Convênio | Carteirinha | Plano | Status -->
                                 <div class="col-md-4">
                                     <label class="form-label">Convênio <span class="text-danger">*</span></label>
-                                    <select class="convenio-select2 form-select" :data-uid="linha._uid">
+                                    <input v-if="linha.id" type="text" class="form-control" :value="linha.convenio_nome || linha.convenio_id" readonly>
+                                    <select v-else class="convenio-select2 form-select" :data-uid="linha._uid">
                                         <option value="">Selecione...</option>
                                         <option v-for="op in opcoesRaw" :key="op.id" :value="String(op.id)">{{ op.text }}</option>
                                     </select>
@@ -302,7 +318,7 @@
                                     ></textarea>
                                 </div>
 
-                            </div>
+                            </fieldset>
                         </div>
 
                         <button type="button" class="btn bg-primary-subtle text-primary rounded-pill" @click="adicionarLinha">
