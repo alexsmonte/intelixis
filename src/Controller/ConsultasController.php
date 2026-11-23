@@ -105,7 +105,13 @@ class ConsultasController extends AppController
 /**    
         $consulta = $this->Consultas->get($id, contain: ['Procedimentos' => ['Anexos', 'Anamneses','Anotacoes','Receitas.Profissionais']]);
 **/
-        $consulta = $this->Consultas->get($id, contain: [
+        $estabelecimentoId = $this->request->getSession()->read('Auth.Estabelecimento.id');
+        if (!$estabelecimentoId) {
+            throw new \Cake\Http\Exception\ForbiddenException('Selecione um estabelecimento.');
+        }
+        $consulta = $this->Consultas->find()->where(['Consultas.id' => $id, 'Consultas.estabelecimento_id' => $estabelecimentoId])
+            ->innerJoinWith('Clientes', fn($q) => $q->where(['Clientes.estabelecimento_id' => $estabelecimentoId]))
+            ->contain([
             'Procedimentos' => [
                 'Financas',
                 'Anexos',
@@ -114,7 +120,7 @@ class ConsultasController extends AppController
                     'sort' => ['Documentos.created' => 'DESC']
                 ]
             ]
-        ]);
+        ])->firstOrFail();
 
         $map = [
             'anamnese' => 'anamneses',
@@ -138,8 +144,13 @@ class ConsultasController extends AppController
         }
 
         if ($this->request->is(['patch', 'post', 'put'])) {
-            $consulta = $this->Consultas->patchEntity($consulta, $this->request->getData());
-            if ($this->Consultas->save($consulta)) {
+            $data = $this->request->getData();
+            if ((array_key_exists('cliente_id', $data) && (string)$data['cliente_id'] !== (string)$consulta->cliente_id) ||
+                (array_key_exists('estabelecimento_id', $data) && (string)$data['estabelecimento_id'] !== (string)$estabelecimentoId)) {
+                throw new \Cake\Http\Exception\BadRequestException('Não é permitido transferir a consulta.');
+            }
+            $consulta = $this->Consultas->patchEntity($consulta, $data, ['fields' => ['cliente_id'], 'associated' => []]);
+            if ($this->Consultas->save($consulta, ['associated' => []])) {
                 $this->Flash->success(__('Consulta editada com successo.'));
 
                 return $this->redirect(['action' => 'index']);
@@ -157,16 +168,29 @@ class ConsultasController extends AppController
         $clientes       = $this->Consultas->Clientes->find('list')->where(['Clientes.id' => $consulta->cliente_id])->all();
         $profissionais  = $profissionaisTable->find('list')->where(['estabelecimento_id' => $this->getRequest()->getSession()->read('Auth.Estabelecimento.id')])->all();
 
+        $historicos = [];
+        foreach ($consulta->procedimentos as $procedimento) {
+            if ($procedimento->clientes_convenio_id !== null) {
+                $historicos[] = $procedimento->clientes_convenio_id;
+            }
+        }
+        $filtroConvenios = ['AND' => ['ClientesConvenios.status' => 'ATIVO', 'Convenios.ativar' => true]];
+        if ($historicos !== []) {
+            $filtroConvenios = ['OR' => [$filtroConvenios, 'ClientesConvenios.id IN' => array_unique($historicos)]];
+        }
         $clienteConveniosData = $clientesConveniosTable->find()
-            ->where(['cliente_id' => $consulta->cliente_id, 'status' => 'ATIVO'])
+            ->where(['ClientesConvenios.cliente_id' => $consulta->cliente_id, $filtroConvenios])
+            ->innerJoinWith('Convenios', fn($q) => $q->where(['Convenios.estabelecimento_id' => $estabelecimentoId]))
             ->contain(['Convenios'])
             ->all();
 
         $clienteConvenios = array_map(fn($c) => [
             'id'    => $c->id,
+            'disponivel' => $c->status === 'ATIVO' && (bool)$c->convenio->ativar,
             'label' => $c->convenio->nome
                 . ' — Carteirinha: ' . $c->numero_carteirinha
-                . ($c->plano ? ' | Plano: ' . $c->plano : ''),
+                . ($c->plano ? ' | Plano: ' . $c->plano : '')
+                . (($c->status !== 'ATIVO' || !$c->convenio->ativar) ? ' (Histórico - indisponível)' : ''),
         ], $clienteConveniosData->toArray());
 
         $receituarioMedico = $receituariosTable->getAgrupadosPorCategoria($this->getRequest()->getSession()->read('Auth.Estabelecimento.id'));

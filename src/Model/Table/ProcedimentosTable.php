@@ -5,6 +5,7 @@ namespace App\Model\Table;
 
 use Cake\ORM\Query\SelectQuery;
 use Cake\ORM\RulesChecker;
+use Cake\Datasource\EntityInterface;
 use Cake\ORM\Table;
 use Cake\Validation\Validator;
 
@@ -162,6 +163,78 @@ class ProcedimentosTable extends Table
         $rules->add($rules->existsIn(['servico_id'], 'Servicos'), ['errorField' => 'servico_id']);
         $rules->add($rules->existsIn(['profissional_id'], 'Profissionais'), ['errorField' => 'profissional_id']);
 
+        $rules->add(function (EntityInterface $entity, array $options): bool {
+            return $this->validarCarteirinha($entity);
+        }, 'carteirinhaValida', [
+            'errorField' => 'clientes_convenio_id',
+            'message' => 'Carteirinha inválida, indisponível ou vínculo histórico protegido.',
+        ]);
+
         return $rules;
+    }
+
+    /** Valida titularidade e preserva vínculos históricos na gravação ORM. */
+    private function validarCarteirinha(EntityInterface $entity): bool
+    {
+        if (!$entity->get('consulta_id')) {
+            return false;
+        }
+        $consulta = $this->Consultas->find()
+            ->where(['Consultas.id' => $entity->get('consulta_id')])
+            ->contain(['Clientes'])
+            ->first();
+        if (!$consulta || !$consulta->cliente ||
+            (string)$consulta->cliente->estabelecimento_id !== (string)$consulta->estabelecimento_id) {
+            return false;
+        }
+
+        $id = $entity->get('clientes_convenio_id');
+        $id = ($id === null || $id === '') ? null : (string)$id;
+        $original = null;
+        if (!$entity->isNew()) {
+            $original = $this->find()
+                ->select(['id', 'consulta_id', 'clientes_convenio_id', 'aprovar'])
+                ->where(['Procedimentos.id' => $entity->get('id')])->first();
+            if (!$original || (string)$original->consulta_id !== (string)$consulta->id) {
+                return false;
+            }
+        }
+        $idOriginal = $original?->clientes_convenio_id;
+        $idOriginal = $idOriginal === null ? null : (string)$idOriginal;
+        $mudou = $original === null || $id !== $idOriginal;
+
+        if ($original && $mudou) {
+            if ($original->aprovar) {
+                return false;
+            }
+            if ($idOriginal !== null) {
+                $anterior = $this->buscarCarteirinhaDaConsulta($idOriginal, $consulta);
+                if (!$anterior || $anterior->status !== 'ATIVO' || !$anterior->convenio->ativar) {
+                    return false;
+                }
+            }
+        }
+
+        if ($id === null) {
+            return true; // Atendimento particular.
+        }
+        $carteira = $this->buscarCarteirinhaDaConsulta($id, $consulta);
+        if (!$carteira) {
+            return false;
+        }
+        // Carteirinha cancelada/suspensa permanece válida apenas no vínculo já gravado.
+        return !$mudou || ($carteira->status === 'ATIVO' && (bool)$carteira->convenio->ativar);
+    }
+
+    private function buscarCarteirinhaDaConsulta(string $id, EntityInterface $consulta): ?EntityInterface
+    {
+        $carteira = $this->ClientesConvenios->find()
+            ->where(['ClientesConvenios.id' => $id, 'ClientesConvenios.cliente_id' => $consulta->cliente_id])
+            ->contain(['Convenios'])->first();
+        if (!$carteira || !$carteira->convenio ||
+            (string)$carteira->convenio->estabelecimento_id !== (string)$consulta->estabelecimento_id) {
+            return null;
+        }
+        return $carteira;
     }
 }

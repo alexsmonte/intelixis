@@ -46,16 +46,32 @@ class ProcedimentosController extends AppController
     public function salvar()
     {
 
+        $this->request->allowMethod(['patch', 'post', 'put']);
         if ($this->request->is(['patch', 'post', 'put'])) {
-
             $dadosProcedimento = $this->request->getData();
-            $dadosProcedimento["estabelecimento_id"] = $this->request->getSession()->read('Auth.Estabelecimento.id');
-
-            // Criar ou editar
-            if (empty($dadosProcedimento["id"]))
+            $estabelecimentoId = $this->request->getSession()->read('Auth.Estabelecimento.id');
+            if (!$estabelecimentoId) {
+                throw new \Cake\Http\Exception\ForbiddenException('Selecione um estabelecimento.');
+            }
+            unset($dadosProcedimento['estabelecimento_id'], $dadosProcedimento['consulta'], $dadosProcedimento['clientes_convenio']);
+            if (empty($dadosProcedimento['id'])) {
                 $procedimento = $this->Procedimentos->newEmptyEntity();
-            else
-                $procedimento = $this->Procedimentos->get($dadosProcedimento["id"],contain: ['Financas']);
+            } else {
+                $procedimento = $this->Procedimentos->find()
+                    ->innerJoinWith('Consultas', fn($q) => $q->where(['Consultas.estabelecimento_id' => $estabelecimentoId]))
+                    ->where(['Procedimentos.id' => $dadosProcedimento['id']])
+                    ->contain(['Financas'])->firstOrFail();
+                if (isset($dadosProcedimento['consulta_id']) && (string)$dadosProcedimento['consulta_id'] !== (string)$procedimento->consulta_id) {
+                    throw new \Cake\Http\Exception\BadRequestException('Não é permitido transferir o procedimento.');
+                }
+                $dadosProcedimento['consulta_id'] = $procedimento->consulta_id;
+            }
+            if (empty($dadosProcedimento['consulta_id']) || !$this->Procedimentos->Consultas->exists([
+                'Consultas.id' => $dadosProcedimento['consulta_id'],
+                'Consultas.estabelecimento_id' => $estabelecimentoId,
+            ])) {
+                throw new \Cake\Http\Exception\NotFoundException('Consulta não encontrada.');
+            }
 
             $procedimento = $this->Procedimentos->patchEntity($procedimento, $dadosProcedimento,['associated'=>['Documentos'=> ['accessibleFields' => ['id' => true]]]]);
 

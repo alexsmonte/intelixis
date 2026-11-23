@@ -90,14 +90,14 @@ $this->BreadcrumbsPlus->add([['title' => 'Consultas', 'url' => ['controller' => 
                                 </div>
                             </div>
 
-                            <div class="col-lg-12 mb-3" v-if="clienteConvenios.length > 0">
+                            <div class="col-lg-12 mb-3" v-if="clienteConvenios.some(conv => conv.disponivel) || item.clientes_convenio_id != null">
                                 <div class="row">
                                     <div class="col-md-6">
                                         <div class="input mb-3 select">
                                             <label>Convênio</label>
-                                            <select class="form-select" v-model="item.clientes_convenio_id" :disabled="item.aprovar">
+                                            <select class="form-select" v-model="item.clientes_convenio_id" :disabled="item.aprovar || clienteConvenios.some(conv => !conv.disponivel && String(conv.id) === String(item.clientes_convenio_id))">
                                                 <option :value="null">Particular (sem convênio)</option>
-                                                <option v-for="conv in clienteConvenios" :value="conv.id" :key="conv.id">
+                                                <option v-for="conv in clienteConvenios.filter(conv => conv.disponivel || String(conv.id) === String(item.clientes_convenio_id))" :value="conv.id" :key="conv.id">
                                                     {{ conv.label }}
                                                 </option>
                                             </select>
