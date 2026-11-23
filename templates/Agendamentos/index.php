@@ -1178,25 +1178,28 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
         };
 
         $.ui.autocomplete.prototype._renderItem = function (ul, item) {
-
             var avatar = '<?= $this->Url->build('/img/profile/', ['fullBase' => true]); ?>usuario-padrao.png';
-
-            if (item.avatar != null)
+            if (typeof item.avatar === 'string'
+                && /^[a-zA-Z0-9][a-zA-Z0-9_./-]*\.(jpg|jpeg|png|webp)$/i.test(item.avatar)
+                && !item.avatar.includes('..')) {
                 avatar = '<?= $this->Url->build('/img/', ['fullBase' => true]); ?>' + item.avatar;
-
-            var aniversario = '';
-            var felicitacoes = '';
-
-            if (item.aniversario) {
-                felicitacoes = 'Feliz aniversário!!!';
-                aniversario = 'aniversario';
             }
 
+            var $imagem = $('<img>').addClass('rounded-circle').attr({
+                width: 64, height: 64, src: avatar, alt: 'Foto do paciente'
+            });
+            var $tdImagem = $('<td>').css({
+                width: '20%', 'padding-left': '5px', 'padding-top': '5px', 'padding-bottom': '5px'
+            }).append($imagem);
+            var $tdNome = $('<td>').css('text-align', 'left').text(String(item.value ?? ''));
+            if (item.aniversario) {
+                $tdNome.append($('<br>')).append(document.createTextNode('Feliz aniversário!!!'));
+            }
+            var $tabela = $('<table>').css('width', '100%')
+                .append($('<tr>').append($tdImagem, $tdNome));
+            if (item.aniversario) $tabela.addClass('aniversario');
 
-            return $("<li></li>")
-                .data("item.autocomplete", item)
-                .append("<table class='" + aniversario + "' style='width:100%;'><tr><td style='width: 20%; padding-left: 5px; padding-top: 5px; padding-bottom: 5px;'><img class='rounded-circle' width='64' height='64' src='" + avatar + "'></td><td style='text-align: left;'>" + item.value + "<br>" + felicitacoes + "</td></tr></table>")
-                .appendTo(ul);
+            return $('<li>').data('item.autocomplete', item).append($tabela).appendTo(ul);
         };
 
 

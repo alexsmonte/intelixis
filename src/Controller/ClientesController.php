@@ -495,34 +495,47 @@ class ClientesController extends AppController
     {
         $this->request->allowMethod(['get']);
 
-        $termo = $this->request->getQuery('termo');
+        // O estabelecimento e obrigatorio em TODAS as pesquisas, mesmo sem termo.
+        $estabelecimentoId = (int)$this->request->getSession()->read('Auth.Estabelecimento.id');
+        if ($estabelecimentoId <= 0) {
+            return $this->response->withStatus(403)->withType('application/json')
+                ->withStringBody(json_encode(['error' => 'Estabelecimento nao selecionado']));
+        }
 
-        $query = $this->Clientes->find();
+        $termo = $this->request->getQuery('termo', '');
+        if (!is_string($termo) || trim($termo) === '') {
+            // Nunca listar os primeiros pacientes de outras clinicas por omissao.
+            return $this->response->withType('application/json')->withStringBody('[]');
+        }
 
-        if (!empty($termo)) {
-            $query->where([
-                'Clientes.estabelecimento_id' => $this->getRequest()->getSession()->read('Auth.Estabelecimento.id'),
+        $termo = trim($termo);
+        $clientes = $this->Clientes->find()
+            ->select(['Clientes.id', 'Clientes.nome'])
+            ->where([
+                'Clientes.estabelecimento_id' => $estabelecimentoId,
                 'OR' => [
-                    "Clientes.nome LIKE" => "%$termo%",
-                    "Clientes.documento LIKE " => "%$termo%",
-                    "Clientes.email LIKE " => "%$termo%",
-                    "Clientes.telefone LIKE" => "%$termo%",
-                    "Clientes.celular LIKE" => "%$termo%",
-                ]
-            ]);
+                    'Clientes.nome LIKE' => "%{$termo}%",
+                    'Clientes.documento LIKE' => "%{$termo}%",
+                    'Clientes.email LIKE' => "%{$termo}%",
+                    'Clientes.telefone LIKE' => "%{$termo}%",
+                    'Clientes.celular LIKE' => "%{$termo}%",
+                ],
+            ])
+            ->orderBy(['Clientes.nome' => 'ASC'])
+            ->limit(5)
+            ->all();
+
+        $resultado = [];
+        foreach ($clientes as $cliente) {
+            $resultado[] = [
+                'id' => $cliente->id,
+                'label' => trim((string)$cliente->nome),
+                'aniversario' => false,
+            ];
         }
 
-        $clientes = $query->orderBy('Clientes.nome ASC')->limit(5)->all()->toArray();
-
-        $paciente = [];
-        foreach ($clientes as $dadosPaciente) {
-            $paciente[] = ['id' => $dadosPaciente->id, 'label' => trim($dadosPaciente->nome), 'aniversario' => false];
-        }
-
-        $this->autoRender = false;
-        $this->response = $this->response
-            ->withType('application/json')
-            ->withStringBody(json_encode($paciente));
+        return $this->response->withType('application/json')
+            ->withStringBody(json_encode($resultado, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
     }
 
 }
