@@ -44,9 +44,42 @@ $conveniosStr = json_encode($conveniosOpcoes);
         {"name":"telefone_responsavel","label":"Telefone/Celular","type":"text","id":"telefone_responsavel","col":3,"mask":"celular", "dependsOn":"toggle_responsavel"},
         {"name":"parentesco_responsavel","label":"Parentesco","type":"text","id":"parentesco_responsavel","col":2, "dependsOn":"toggle_responsavel"},
         {"type":"html", "content":"<div class=\"col-md-12 mt-4 mb-2\"><h6 class=\"border-bottom pb-2\">Convênios / Planos de Saúde:</h6></div>"},
-        {"name":"convenios", "vueComponent":"convenios-cliente", "col": 12, "dataAttributes": { "data-convenios-opcoes": <?= json_encode($conveniosStr) ?> } }
+        {"name":"convenios", "vueComponent":"convenios-cliente", "col": 12, "dataAttributes": { "data-convenios-opcoes": <?= h(json_encode($conveniosStr, JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_TAG | JSON_HEX_QUOT)) ?> } }
      ]'>
 </div>
+
+<!-- INTELIXIS-INT03-CLIENTE-CRIADO -->
+<script>
+// Preenche a selecao do cliente no agendamento apos cadastramento rapido.
+document.addEventListener('intelixis:cliente-criado', function (event) {
+    const cliente = event.detail || {};
+    const id = Number(cliente.id);
+    const nome = typeof cliente.nome === 'string' ? cliente.nome.trim() : '';
+    if (!Number.isSafeInteger(id) || id < 1 || !nome) return;
+
+    const idCampo = document.querySelector('#frmAgendarConsulta input[name="cliente_id"]');
+    const nomeCampo = document.getElementById('titulo');
+    if (!idCampo || !nomeCampo) return;
+
+    idCampo.value = String(id);
+    nomeCampo.value = nome;
+    nomeCampo.dispatchEvent(new Event('change', { bubbles: true }));
+
+    for (const elementoId of ['lista-sugestoes', 'lista-retorno']) {
+        const el = document.getElementById(elementoId);
+        if (el) el.textContent = '';
+    }
+    for (const elementoId of ['box-sugestoes', 'box-retorno']) {
+        const el = document.getElementById(elementoId);
+        if (el) el.style.display = 'none';
+    }
+    if (window.jQuery) {
+        const $campo = window.jQuery(nomeCampo);
+        if ($campo.data('ui-autocomplete')) $campo.autocomplete('close');
+    }
+});
+</script>
+<!-- FIM INTELIXIS-INT03-CLIENTE-CRIADO -->
 
 <div class="card">
     <div class="card-body calender-sidebar app-calendar">
@@ -301,8 +334,8 @@ $conveniosStr = json_encode($conveniosOpcoes);
 
 
 <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<?= $this->Html->script('vue/vue-masks.js?v=' . filemtime(WWW_ROOT . 'js/vue/vue-masks.js')) ?>
 <?= $this->Html->script('vue/generic-modal.js?v=' . filemtime(WWW_ROOT . 'js/vue/generic-modal.js')) ?>
-<?= $this->Html->script('vue/vue-masks.js') ?>
 <?= $this->Html->script('vue/form-cadastrar.js') ?>
 <?= $this->Html->script('vue/cep-autocomplete.js?v=' . filemtime(WWW_ROOT . 'js/vue/cep-autocomplete.js')) ?>
 <?= $this->Html->script('vue/convenios-cliente.js?v=' . filemtime(WWW_ROOT . 'js/vue/convenios-cliente.js')) ?>

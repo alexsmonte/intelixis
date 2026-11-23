@@ -26,6 +26,9 @@
                     if (!formEl) return;
                     
                     const data = new FormData(formEl);
+                    const csrfToken = document.querySelector('meta[name="csrfToken"]')?.getAttribute('content')
+                        || document.querySelector('input[name="_csrfToken"]')?.value;
+                    if (!csrfToken) throw new Error('Token CSRF não encontrado para o formulário.');
 
                     // 3️⃣ Envia o formulário
                     const resp = await fetch(props.submitUrl, {
@@ -33,22 +36,38 @@
                         body: data,
                         headers: {
                             "X-Requested-With": "XMLHttpRequest",
-                            "X-CSRF-Token": document.querySelector('meta[name="csrfToken"]').getAttribute("content")
+                            "X-CSRF-Token": csrfToken
                         }
                     });
 
                     const result = await resp.json();
 
                     if (result.success) {
+                        const cliente = result.data;
+                        const clienteId = Number(cliente?.id);
+                        if (Number.isSafeInteger(clienteId) && clienteId > 0
+                            && typeof cliente?.nome === 'string' && cliente.nome.trim()) {
+                            document.dispatchEvent(new CustomEvent('intelixis:cliente-criado', {
+                                detail: { id: clienteId, nome: cliente.nome.trim() }
+                            }));
+                        }
                         Swal.fire({ icon: "success", title: "Sucesso", text: result.message });
                         fecharModal();
                     } else {
                         // Se houver erros de validação, exibe de forma amigável
-                        let msg = result.message || "Erro de validação.";
+                        let msg = typeof result.message === 'string' ? result.message : "Erro de validação.";
                         if (result.errors) {
-                            msg = Object.values(result.errors).map(e => Object.values(e).join(", ")).join("<br>");
+                            // As mensagens vêm do servidor: apresentar como texto, nunca HTML executável.
+                            const mensagens = (function listarErros(valor) {
+                                if (Array.isArray(valor)) return valor.flatMap(listarErros);
+                                if (valor !== null && typeof valor === 'object') {
+                                    return Object.values(valor).flatMap(listarErros);
+                                }
+                                return valor == null ? [] : [String(valor)];
+                            })(result.errors);
+                            if (mensagens.length) msg = mensagens.join('\n');
                         }
-                        Swal.fire({ icon: "error", title: "Erro", html: msg });
+                        Swal.fire({ icon: "error", title: "Erro", text: msg });
                     }
 
                 } catch (e) {
@@ -89,6 +108,7 @@
                                     <!-- Switch -->
                                     <div v-else-if="f.type === 'switch'" :class="'col-md-'+(f.col||12)+' mb-3 mt-2'">
                                         <div class="form-check form-switch">
+                                            <input type="hidden" :name="f.name" :value="form[f.name] ? '1' : '0'">
                                             <input class="form-check-input" type="checkbox" :id="f.id || f.name" v-model="form[f.name]">
                                             <label class="form-check-label fw-bold text-muted" :for="f.id || f.name">{{ f.label }}</label>
                                         </div>
