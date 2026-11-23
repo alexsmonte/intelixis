@@ -21,6 +21,10 @@ class ClientesController extends AppController
      */
     public function index()
     {
+        $estabelecimentoIdAtual = (int)$this->request->getSession()->read('Auth.Estabelecimento.id');
+        if ($estabelecimentoIdAtual <= 0) {
+            throw new \Cake\Http\Exception\ForbiddenException('Selecione um estabelecimento.');
+        }
         $query = $this->Clientes->find()
             ->where(['estabelecimento_id' => $this->getRequest()->getSession()->read('Auth.Estabelecimento.id')])
             ->contain(['Estabelecimentos']);
@@ -36,6 +40,7 @@ class ClientesController extends AppController
         // lista de estabelecimentos para o select
         $estabelecimentos = $this->Clientes->Estabelecimentos
             ->find('list', ['keyField' => 'id', 'valueField' => 'nome_fantasia'])
+            ->where(['Estabelecimentos.id' => $estabelecimentoIdAtual])
             ->order(['nome_fantasia' => 'ASC'])
             ->all();
         $title = 'Lista de Clientes'; // defina o título
@@ -52,7 +57,14 @@ class ClientesController extends AppController
      */
     public function visualizar($id = null)
     {
-        $cliente = $this->Clientes->get($id, ['contain' => ['Estabelecimentos']]);
+        $estabelecimentoId = (int)$this->request->getSession()->read('Auth.Estabelecimento.id');
+        if ($estabelecimentoId <= 0) {
+            throw new \Cake\Http\Exception\ForbiddenException('Selecione um estabelecimento.');
+        }
+        $cliente = $this->Clientes->find()
+            ->where(['Clientes.id' => $id, 'Clientes.estabelecimento_id' => $estabelecimentoId])
+            ->contain(['Estabelecimentos'])
+            ->firstOrFail();
         $this->set(compact('cliente'));
 
         if ($this->request->is('ajax')) {
@@ -102,7 +114,8 @@ class ClientesController extends AppController
             $this->Flash->error(__('O cliente não pôde ser salvo, verifique os campos destacados e tente novamente.'));
         }
 
-        $estabelecimentos = $this->Clientes->Estabelecimentos->find('list', limit: 200)->all();
+        $estabelecimentos = $this->Clientes->Estabelecimentos->find('list', limit: 200)
+            ->where(['Estabelecimentos.id' => $this->request->getSession()->read('Auth.Estabelecimento.id')])->all();
         $convenios = $this->Clientes->ClientesConvenios->Convenios
             ->find('list', keyField: 'id', valueField: 'nome')
             ->where([
@@ -160,7 +173,8 @@ class ClientesController extends AppController
             $this->Flash->error(__('O cliente não pôde ser atualizado, verifique os campos destacados e tente novamente.'));
         }
 
-        $estabelecimentos = $this->Clientes->Estabelecimentos->find('list', limit: 200)->all();
+        $estabelecimentos = $this->Clientes->Estabelecimentos->find('list', limit: 200)
+            ->where(['Estabelecimentos.id' => $this->request->getSession()->read('Auth.Estabelecimento.id')])->all();
         $convenios = $this->Clientes->ClientesConvenios->Convenios
             ->find('list', keyField: 'id', valueField: 'nome')
             ->where([
@@ -452,11 +466,13 @@ class ClientesController extends AppController
     public function delete($id = null)
     {
         $this->request->allowMethod(['post', 'delete']);
-        $cliente = $this->Clientes->get($id, [
-            'where' => [
-                'Clientes.estabelecimento_id' => $this->getRequest()->getSession()->read('Auth.Estabelecimento.id')
-            ]
-        ]);
+        $estabelecimentoId = (int)$this->request->getSession()->read('Auth.Estabelecimento.id');
+        if ($estabelecimentoId <= 0) {
+            throw new \Cake\Http\Exception\ForbiddenException('Selecione um estabelecimento.');
+        }
+        $cliente = $this->Clientes->find()
+            ->where(['Clientes.id' => $id, 'Clientes.estabelecimento_id' => $estabelecimentoId])
+            ->firstOrFail();
         if ($this->Clientes->delete($cliente)) {
             $this->Flash->success(__('O cliente foi excluído com sucesso.'));
         } else {
@@ -470,7 +486,10 @@ class ClientesController extends AppController
 
     public function search()
     {
-
+        if (!(int)$this->request->getSession()->read('Auth.Estabelecimento.id')) {
+            throw new \Cake\Http\Exception\ForbiddenException('Selecione um estabelecimento.');
+        }
+        // O trait aplica o value fixo do estabelecimento independentemente da query string.
         $allowedFilters = [
             'estabelecimento_id' => ['field' => 'Clientes.estabelecimento_id', 'value' => $this->getRequest()->getSession()->read('Auth.Estabelecimento.id')],
             'q' => [

@@ -58,8 +58,15 @@ class ConsultasController extends AppController
      */
     public function view($id = null)
     {
-        $consulta = $this->Consultas->get($id, contain: ['Estabelecimentos', 'Clientes', 'Profissionais', 'Procedimentos'])
-                                        ->where(['estabelecimento_id' => $this->getRequest()->getSession()->read('Auth.Estabelecimento.id')]);
+        $estabelecimentoId = (int)$this->request->getSession()->read('Auth.Estabelecimento.id');
+        if ($estabelecimentoId <= 0) {
+            throw new \Cake\Http\Exception\ForbiddenException('Selecione um estabelecimento.');
+        }
+        $consulta = $this->Consultas->find()
+            ->where(['Consultas.id' => $id, 'Consultas.estabelecimento_id' => $estabelecimentoId])
+            ->innerJoinWith('Clientes', fn($q) => $q->where(['Clientes.estabelecimento_id' => $estabelecimentoId]))
+            ->contain(['Estabelecimentos', 'Clientes', 'Procedimentos'])
+            ->firstOrFail();
         $this->set(compact('consulta'));
     }
 
@@ -70,13 +77,26 @@ class ConsultasController extends AppController
      */
     public function novo()
     {
+        $estabelecimentoId = (int)$this->request->getSession()->read('Auth.Estabelecimento.id');
+        if ($estabelecimentoId <= 0) {
+            throw new \Cake\Http\Exception\ForbiddenException('Selecione um estabelecimento.');
+        }
         $consulta = $this->Consultas->newEmptyEntity();
         if ($this->request->is('post')) {
 
-            $dadosConsulta   =   $this->request->getData();
-            $dadosConsulta['estabelecimento_id'] =  $this->request->getSession()->read('Auth.Estabelecimento.id');
-
-
+            $dadosConsulta = $this->request->getData();
+            $clienteId = filter_var($dadosConsulta['cliente_id'] ?? null, FILTER_VALIDATE_INT, [
+                'options' => ['min_range' => 1],
+            ]);
+            if ($clienteId === false || !$this->Consultas->Clientes->exists([
+                'Clientes.id' => $clienteId,
+                'Clientes.estabelecimento_id' => $estabelecimentoId,
+            ])) {
+                throw new \Cake\Http\Exception\NotFoundException('Paciente nao encontrado nesta clinica.');
+            }
+            unset($dadosConsulta['estabelecimento'], $dadosConsulta['procedimentos']);
+            $dadosConsulta['cliente_id'] = $clienteId;
+            $dadosConsulta['estabelecimento_id'] = $estabelecimentoId;
             $consulta = $this->Consultas->patchEntity($consulta, $dadosConsulta);
             if ($this->Consultas->save($consulta)) {
                 $this->Flash->success(__('Consulta criada com sucesso.'));
@@ -88,8 +108,12 @@ class ConsultasController extends AppController
 
         $title  =   'Nova consulta';
 
-        $clientes = $this->Consultas->Clientes->find('list')->all();
-        $profissionais = $this->Consultas->Profissionais->find('list')->all();
+        $clientes = $this->Consultas->Clientes->find('list')
+            ->where(['Clientes.estabelecimento_id' => $estabelecimentoId])->all();
+        $profissionais = $this->fetchTable('Profissionais')->find('list')
+            ->where(['Profissionais.estabelecimento_id' => $estabelecimentoId])->all();
+        $estabelecimentos = $this->Consultas->Estabelecimentos->find('list')
+            ->where(['Estabelecimentos.id' => $estabelecimentoId])->all();
         $this->set(compact('consulta', 'estabelecimentos', 'clientes', 'profissionais', 'title'));
     }
 
@@ -340,11 +364,15 @@ class ConsultasController extends AppController
         $this->request->allowMethod(['post', 'delete']);
         $dadosConsulta = $this->request->getData();
 
-        try {
-            $consulta = $this->Consultas->get($id, [
-                'conditions' => ['Consultas.estabelecimento_id' => $this->request->getSession()->read('Auth.Estabelecimento.id')]
-            ]);
-        } catch (\Exception $e) {
+        $estabelecimentoId = (int)$this->request->getSession()->read('Auth.Estabelecimento.id');
+        if ($estabelecimentoId <= 0) {
+            throw new \Cake\Http\Exception\ForbiddenException('Selecione um estabelecimento.');
+        }
+        $consulta = $this->Consultas->find()
+            ->where(['Consultas.id' => $id, 'Consultas.estabelecimento_id' => $estabelecimentoId])
+            ->innerJoinWith('Clientes', fn($q) => $q->where(['Clientes.estabelecimento_id' => $estabelecimentoId]))
+            ->first();
+        if ($consulta === null) {
             return $this->response->withType('application/json')
                 ->withStringBody(json_encode([
                     'success' => false,
