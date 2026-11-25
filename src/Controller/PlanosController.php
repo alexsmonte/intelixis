@@ -106,9 +106,26 @@ class PlanosController extends AppController
 
     public function escolherPlano()
     {
-        $planos = $this->Planos->find()->where(['Planos.ativar' => 1]);
-
-        $this->set(compact('planos'));
+        $this->request->allowMethod(['get']);
+        $primeiroAcesso = !$this->request->getSession()->check('Auth.Estabelecimento.id');
+        if ($primeiroAcesso) {
+            $contexto = $this->fetchTable('Contas')->contextoCadastroInicial(
+                (int)$this->request->getAttribute('identity')->getIdentifier()
+            );
+            if ($contexto === null) {
+                throw new \Cake\Http\Exception\ForbiddenException('Primeiro acesso não permitido.');
+            }
+            [, $contaId] = $contexto;
+            if ($this->fetchTable('Assinaturas')->ultimaDoCadastroInicial($contaId) !== null) {
+                return $this->redirect(['controller' => 'Estabelecimentos', 'action' => 'primeiroCadastro']);
+            }
+            $this->viewBuilder()->setLayout('entrada');
+        }
+        $planos = $this->Planos->find()
+            ->where(['Planos.ativar' => true])
+            ->orderBy(['Planos.valor' => 'ASC', 'Planos.id' => 'ASC'])
+            ->all()->toList();
+        $this->set(compact('planos', 'primeiroAcesso'));
     }
 
 

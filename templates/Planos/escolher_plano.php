@@ -1,6 +1,40 @@
+<?php use Cake\I18n\Number; ?>
+<?php if (!empty($primeiroAcesso)): ?>
+<?php $this->assign('title', 'Escolher plano'); ?>
+<div class="container py-5" style="max-width:760px">
+    <div class="card border-0 shadow-sm rounded-4">
+        <div class="card-body p-4 p-md-5">
+            <h1 class="h3 mb-2">Escolher plano para sua conta</h1>
+            <p class="text-muted mb-4">Para começar, escolha o plano da sua conta.</p>
+            <?= $this->Flash->render() ?>
+            <?php if (!$planos): ?>
+                <div class="alert alert-warning">Nenhum plano disponível no momento. Entre em contato com o suporte.</div>
+            <?php else: ?>
+                <?= $this->Form->create(null, ['url' => ['controller' => 'Assinaturas', 'action' => 'contratarInicio']]) ?>
+                <div class="vstack gap-3 mb-4">
+                <?php foreach ($planos as $plano): ?>
+                    <label class="border rounded-3 p-3 d-flex align-items-center justify-content-between gap-3">
+                        <span>
+                            <input type="radio" name="plano_id" value="<?= (int)$plano->id ?>" required>
+                            <strong class="ms-2"><?= h($plano->nome) ?></strong>
+                            <?php if ($plano->resumo): ?><small class="d-block text-muted ms-4"><?= h($plano->resumo) ?></small><?php endif; ?>
+                        </span>
+                        <strong>R$ <?= number_format((float)$plano->valor, 2, ',', '.') ?>/mês</strong>
+                    </label>
+                <?php endforeach; ?>
+                </div>
+                <p class="small text-muted">A escolha cria assinatura pendente. Nenhuma cobrança ou ativação automática ocorre nesta etapa.</p>
+                <?= $this->Form->button('Continuar para cadastrar a clínica', ['class' => 'btn btn-primary w-100']) ?>
+                <?= $this->Form->end() ?>
+            <?php endif; ?>
+            <div class="mt-4"><?= $this->Html->link('Sair', ['controller' => 'Usuarios', 'action' => 'logout']) ?></div>
+        </div>
+    </div>
+</div>
+<?php else: ?>
 <?php
 
-use Cake\I18n\Number;
+
 
 ?>
 
@@ -85,3 +119,4 @@ use Cake\I18n\Number;
         </div>
     </div>
 </div>
+<?php endif; ?>

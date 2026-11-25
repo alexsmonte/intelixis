@@ -72,6 +72,11 @@ return function (RouteBuilder $routes): void {
         ['controller' => 'Financas', 'action' => 'lancamentos']);
     
     // 4. SÓ DEPOIS: rotas genéricas
+    // HOM-001: actions mantidas nos controllers de seu domínio.
+    $builder->get('/planos/escolher-plano', ['controller' => 'Planos', 'action' => 'escolherPlano']);
+    $builder->post('/assinaturas/contratar-inicio', ['controller' => 'Assinaturas', 'action' => 'contratarInicio']);
+    $builder->connect('/estabelecimentos/primeiro-cadastro', ['controller' => 'Estabelecimentos', 'action' => 'primeiroCadastro']);
+
     $builder->connect('/{controller}/{action}/*');
 
 

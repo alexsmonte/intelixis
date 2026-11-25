@@ -35,6 +35,29 @@ class AssinaturasController extends AppController
         $this->set(compact('assinatura', 'title'));
     }
 
+    /** HOM-001: ação da assinatura inicial, sem SQL ou transação no controller. */
+    public function contratarInicio()
+    {
+        $this->request->allowMethod(['post']);
+        $planoId = filter_var($this->request->getData('plano_id'), FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 1],
+        ]);
+        if (!is_int($planoId)) {
+            throw new \Cake\Http\Exception\BadRequestException('Plano não disponível.');
+        }
+        try {
+            $this->Assinaturas->registrarEscolhaInicial(
+                (int)$this->request->getAttribute('identity')->getIdentifier(),
+                $planoId
+            );
+        } catch (\DomainException $e) {
+            throw new \Cake\Http\Exception\ForbiddenException('Primeiro acesso não permitido.');
+        } catch (\InvalidArgumentException $e) {
+            throw new \Cake\Http\Exception\BadRequestException('Plano não disponível.');
+        }
+        return $this->redirect(['controller' => 'Estabelecimentos', 'action' => 'primeiroCadastro']);
+    }
+
     /**
      * Novo method
      */

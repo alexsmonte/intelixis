@@ -118,4 +118,52 @@ class AssinaturasTable extends Table
             ->contain(['Estabelecimentos'])
             ->where(['Assinaturas.conta_id' => $contaId]);
     }
+
+    /**
+     * Retorna somente a ultima assinatura se ela ainda estiver pendente.
+     * Nao reativa assinaturas canceladas, vencidas ou anteriores a uma revogacao.
+     */
+    public function ultimaDoCadastroInicial(int $contaId): ?\App\Model\Entity\Assinatura
+    {
+        $ultima = $this->find()
+            ->where(['Assinaturas.conta_id' => $contaId])
+            ->orderBy(['Assinaturas.id' => 'DESC'])
+            ->first();
+
+        return $ultima !== null && $ultima->status === 'pendente' ? $ultima : null;
+    }
+
+    /** Registra o plano inicial sem ativar assinatura e sem permitir duplicidade concorrente. */
+    public function registrarEscolhaInicial(int $usuarioId, int $planoId): \App\Model\Entity\Assinatura
+    {
+        return $this->getConnection()->transactional(function () use ($usuarioId, $planoId) {
+            // Lock e checagem dos vínculos ficam nas Tables, não no controller.
+            $contexto = $this->getAssociation('Contas')->getTarget()
+                ->contextoCadastroInicial($usuarioId, true);
+            if ($contexto === null) {
+                throw new \DomainException('Primeiro acesso não autorizado.');
+            }
+            [, $contaId] = $contexto;
+            $existente = $this->ultimaDoCadastroInicial($contaId);
+            if ($existente !== null) {
+                return $existente;
+            }
+            if ($planoId < 1 || !$this->getAssociation('Planos')->getTarget()->exists([
+                'Planos.id' => $planoId, 'Planos.ativar' => true,
+            ])) {
+                throw new \InvalidArgumentException('Plano não disponível.');
+            }
+            $assinatura = $this->newEntity([
+                'conta_id' => $contaId,
+                'plano_id' => $planoId,
+                // Campo exigido pelo schema legado. Esta data e provisoria:
+                // status=pendente NAO inicia vigencia, cobranca nem vencimento comercial.
+                // Na fase de faturamento: modelar vigencia e vencimento separadamente.
+                'data_vencimento' => date('Y-m-d'),
+                'status' => 'pendente',
+                'desconto' => '0.00',
+            ]);
+            return $this->saveOrFail($assinatura);
+        });
+    }
 }

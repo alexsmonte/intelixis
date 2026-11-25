@@ -325,4 +325,44 @@ class EstabelecimentosTable extends Table
             ->where(['id' => $id, 'ativar' => 1])
             ->firstOrFail();
     }
+
+    /**
+     * HOM-001: cria a primeira clínica e o vínculo do master em UMA transação.
+     * IDs, titularidade e ativação são impostos pelo servidor.
+     */
+    public function criarPrimeiraClinica(int $usuarioId, array $dados): \App\Model\Entity\Estabelecimento
+    {
+        return $this->getConnection()->transactional(function () use ($usuarioId, $dados) {
+            $contas = $this->getAssociation('Contas')->getTarget();
+            $contexto = $contas->contextoCadastroInicial($usuarioId, true);
+            if ($contexto === null) {
+                throw new \DomainException('Primeiro acesso não autorizado.');
+            }
+            [$usuario, $contaId] = $contexto;
+            $assinaturas = $this->getAssociation('Assinaturas')->getTarget();
+            $assinatura = $assinaturas->ultimaDoCadastroInicial($contaId);
+            if ($assinatura === null) {
+                throw new \DomainException('Selecione um plano antes de cadastrar a clínica.');
+            }
+
+            $permitidos = ['razao_social', 'nome_fantasia', 'cpf_cnpj', 'email',
+                'telefone', 'celular', 'cep', 'logradouro', 'numero', 'complemento',
+                'bairro', 'cidade', 'uf'];
+            $dados = array_intersect_key($dados, array_flip($permitidos));
+            $novo = $this->newEntity($dados + [
+                'conta_id' => $contaId,
+                'assinatura_id' => (int)$assinatura->id,
+                'ativar' => true,
+            ]);
+            $this->saveOrFail($novo);
+
+            $vinculos = \Cake\ORM\TableRegistry::getTableLocator()->get('UsuariosEstabelecimentos');
+            $vinculo = $vinculos->newEntity([
+                'usuario_id' => (int)$usuario->id,
+                'estabelecimento_id' => (int)$novo->id,
+            ]);
+            $vinculos->saveOrFail($vinculo);
+            return $novo;
+        });
+    }
 }

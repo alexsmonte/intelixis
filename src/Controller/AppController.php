@@ -80,7 +80,7 @@ class AppController extends Controller
         $session = $this->request->getSession();
         $usuario = $userId > 0
             ? $this->fetchTable('Usuarios')->find()
-                ->select(['Usuarios.id', 'Usuarios.conta_id', 'Usuarios.ativar'])
+                ->select(['Usuarios.id', 'Usuarios.conta_id', 'Usuarios.ativar', 'Usuarios.tipo'])
                 ->where(['Usuarios.id' => $userId])
                 ->first()
             : null;
@@ -94,16 +94,46 @@ class AppController extends Controller
             return;
         }
 
+        // HOM001-PRIMEIRO-ACESSO: somente master em conta inteiramente nova.
+        // A checagem usa o banco em cada requisicao e nao altera a regra F03
+        // de que funcionarios precisam de vinculo explicito com uma clinica.
+        $masterSemClinica = $usuario->tipo === 'master' &&
+            !$this->fetchTable('Estabelecimentos')->exists([
+                'Estabelecimentos.conta_id' => (int)$usuario->conta_id,
+            ]);
+
+        // HOM001: reaproveita os controllers de Planos, Assinaturas e Estabelecimentos.
+        $rotaConfiguracaoInicial =
+            ($controller === 'Planos' && $action === 'escolherPlano') ||
+            ($controller === 'Assinaturas' && $action === 'contratarInicio') ||
+            ($controller === 'Estabelecimentos' && $action === 'primeiroCadastro');
+        if ($rotaConfiguracaoInicial && $masterSemClinica) {
+            return;
+        }
+        if ($rotaConfiguracaoInicial && !$masterSemClinica) {
+            // A escolha normal dos planos continua disponível a quem já tem clínica selecionada.
+            // Quem não possui contexto nem é master continua proibido (AUTH-009).
+            if (!($controller === 'Planos' && $action === 'escolherPlano' &&
+                (int)$session->read('Auth.Estabelecimento.id') > 0)) {
+                throw new \Cake\Http\Exception\ForbiddenException('Primeiro acesso nao permitido.');
+            }
+        }
+
         // A selecao precisa ser acessivel ANTES de definir o estabelecimento.
         // Nao exime essa rota da verificacao de usuario ativo acima.
         if ($controller === 'Estabelecimentos' && $action === 'selecionar') {
+            if ($masterSemClinica) {
+                $event->setResult($this->redirect('/planos/escolher-plano'));
+            }
             return;
         }
 
         $estabelecimentoId = (int)$session->read('Auth.Estabelecimento.id');
         if ($estabelecimentoId <= 0) {
             // AUTH-009/011: nenhuma operacao sem contexto ativo.
-            $event->setResult($this->redirect('/estabelecimentos/selecionar'));
+            $event->setResult($this->redirect(
+                $masterSemClinica ? '/planos/escolher-plano' : '/estabelecimentos/selecionar'
+            ));
             return;
         }
 
@@ -120,7 +150,9 @@ class AppController extends Controller
         if (!$estabelecimentoValido) {
             $session->delete('Auth.Estabelecimento');
             $session->delete('Auth.Assinatura');
-            $event->setResult($this->redirect('/estabelecimentos/selecionar'));
+            $event->setResult($this->redirect(
+                $masterSemClinica ? '/planos/escolher-plano' : '/estabelecimentos/selecionar'
+            ));
             return;
         }
     }

@@ -163,6 +163,77 @@ class EstabelecimentosController extends AppController
      * F03: escolhe ou troca o estabelecimento autorizado da conta autenticada.
      * O POST e protegido pelo middleware CSRF da aplicacao.
      */
+    /** Centraliza o contexto F03 de clínica para seleção e primeiro cadastro. */
+    private function definirContexto(object $usuario, object $selecionado): void
+    {
+        $session = $this->request->getSession();
+        $session->delete('Auth.Estabelecimento');
+        $session->delete('Auth.Assinatura');
+        unset($usuario->password);
+        $session->write('Auth', $usuario);
+        $campos = [
+            'id', 'logo', 'nome_fantasia', 'cpf_cnpj', 'logradouro',
+            'numero', 'cep', 'complemento', 'telefone', 'celular',
+            'telefone_opcional', 'cidade', 'uf', 'retorno_atendimento',
+        ];
+        $contexto = [];
+        foreach ($campos as $campo) {
+            $contexto[$campo] = $selecionado->{$campo};
+        }
+        $session->write('Auth.Estabelecimento', $contexto);
+        $session->write('Auth.Assinatura.id', $selecionado->assinatura_id);
+        $session->renew();
+    }
+
+    /** HOM-001: cadastro inicial fica no domínio de Estabelecimentos. */
+    public function primeiroCadastro()
+    {
+        $this->request->allowMethod(['get', 'post']);
+        $usuarioId = (int)$this->request->getAttribute('identity')->getIdentifier();
+        $contexto = $this->fetchTable('Contas')->contextoCadastroInicial($usuarioId);
+        if ($contexto === null) {
+            throw new \Cake\Http\Exception\ForbiddenException('Primeiro acesso não permitido.');
+        }
+        [, $contaId] = $contexto;
+        if ($this->fetchTable('Assinaturas')->ultimaDoCadastroInicial($contaId) === null) {
+            return $this->redirect(['controller' => 'Planos', 'action' => 'escolherPlano']);
+        }
+
+        $estabelecimento = $this->Estabelecimentos->newEmptyEntity();
+        if ($this->request->is('post')) {
+            $dados = (array)$this->request->getData();
+            $permitidos = ['razao_social', 'nome_fantasia', 'cpf_cnpj', 'email',
+                'telefone', 'celular', 'cep', 'logradouro', 'numero', 'complemento',
+                'bairro', 'cidade', 'uf'];
+            $dados = array_intersect_key($dados, array_flip($permitidos));
+            try {
+                $novo = $this->Estabelecimentos->criarPrimeiraClinica($usuarioId, $dados);
+            } catch (\DomainException $e) {
+                throw new \Cake\Http\Exception\ForbiddenException('Primeiro acesso não permitido.');
+            } catch (\Throwable $e) {
+                // Apenas IDs internos e tipo de falha, sem dados pessoais ou valores do formulario.
+                $this->log(sprintf(
+                    'HOM-001: falha ao criar primeira clinica; conta_id=%d, usuario_id=%d, excecao=%s',
+                    $contaId,
+                    $usuarioId,
+                    get_class($e)
+                ), 'error');
+                $this->Flash->error('Não foi possível criar a clínica. Revise os dados.');
+                $estabelecimento = $this->Estabelecimentos->newEntity($dados);
+                $novo = null;
+            }
+            if ($novo !== null) {
+                $usuario = $this->fetchTable('Usuarios')->get($usuarioId);
+                $this->definirContexto($usuario, $novo);
+                $this->Flash->success('Estabelecimento cadastrado com sucesso.');
+                return $this->redirect('/dashboard');
+            }
+        }
+        $this->viewBuilder()->setLayout('entrada');
+        $title = 'Cadastrar primeira clínica';
+        $this->set(compact('estabelecimento', 'title'));
+    }
+
     public function selecionar()
     {
         $this->request->allowMethod(['get', 'post']);
@@ -206,25 +277,7 @@ class EstabelecimentosController extends AppController
                 throw new \Cake\Http\Exception\ForbiddenException('Estabelecimento nao autorizado.');
             }
 
-            $session = $this->request->getSession();
-            // Nao transportar dados de uma clinica para a proxima.
-            $session->delete('Auth.Estabelecimento');
-            $session->delete('Auth.Assinatura');
-            unset($usuario->password);
-            $session->write('Auth', $usuario);
-            $campos = [
-                'id', 'logo', 'nome_fantasia', 'cpf_cnpj', 'logradouro',
-                'numero', 'cep', 'complemento', 'telefone', 'celular',
-                'telefone_opcional', 'cidade', 'uf', 'retorno_atendimento',
-            ];
-            $contexto = [];
-            foreach ($campos as $campo) {
-                $contexto[$campo] = $selecionado->{$campo};
-            }
-            $session->write('Auth.Estabelecimento', $contexto);
-            $session->write('Auth.Assinatura.id', $selecionado->assinatura_id);
-            // Rotaciona o identificador ao assumir ou trocar de clinica.
-            $session->renew();
+            $this->definirContexto($usuario, $selecionado);
 
             return $this->redirect('/dashboard');
         }

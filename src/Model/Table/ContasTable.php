@@ -143,4 +143,38 @@ class ContasTable extends Table
 
         return $rules;
     }
+
+    /**
+     * HOM-001: autoriza somente o master ativo de conta ativa sem QUALQUER clínica.
+     * Em transações de criação, usa o lock de linha pela API ORM do CakePHP.
+     */
+    public function contextoCadastroInicial(int $usuarioId, bool $bloquear = false): ?array
+    {
+        $usuario = $this->getAssociation('Usuarios')->getTarget()->find()
+            ->where(['Usuarios.id' => $usuarioId, 'Usuarios.ativar' => true])
+            ->first();
+        if (!$usuario || $usuario->tipo !== 'master' || (int)$usuario->conta_id <= 0) {
+            return null;
+        }
+
+        $contaId = (int)$usuario->conta_id;
+        $query = $this->find()
+            ->select(['Contas.id'])
+            ->where(['Contas.id' => $contaId, 'Contas.ativar' => true]);
+        if ($bloquear) {
+            // CakePHP ORM: a cláusula de bloqueio é adicionada pelo Query Builder.
+            // PostgreSQL serializa os dois cadastros concorrentes desta conta.
+            $query->epilog('FOR UPDATE');
+        }
+        if ($query->first() === null) {
+            return null;
+        }
+        if ($this->getAssociation('Estabelecimentos')->getTarget()->exists([
+            'Estabelecimentos.conta_id' => $contaId,
+        ])) {
+            // Inclui clínicas inativas e sem vínculo, evitando reabrir cadastro após revogação.
+            return null;
+        }
+        return [$usuario, $contaId];
+    }
 }
