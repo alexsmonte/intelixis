@@ -42,32 +42,31 @@ $this->BreadcrumbsPlus->add([['title' => 'Profissionais', 'url' => ['controller'
                                 <div class="col-md-12">
                                         <div class="row">
                                                 <div class="col-md-12 mb-3 mt-3">
-                                                        <h6 class="border-bottom pb-2">Dados pessoais:</h6>
+                                                        <h6 class="border-bottom pb-2">Dados Pessoais:</h6>
                                                 </div>
                                         </div>
                                 </div>
-                                <div class="col-md-6 mb-3">
-                                        <?= $this->Form->control('nome', ['label' => 'Nome Completo', 'class' => 'form-control', 'v-mask' => "'nome'", 'minlength' => '3']); ?>
+                                <div class="col-md-5 mb-3">
+                                        <?= $this->Form->control('nome', ['label' => 'Nome Completo', 'class' => 'form-control',]); ?>
                                 </div>
-                                <div class="col-md-6 mb-3">
+                                <div class="col-md-2 mb-3">
                                         <?= $this->Form->control('documento', ['label' => 'CPF/CNPJ', 'class' => 'form-control', 'v-mask' => "'documento'", 'maxlength' => 18]); ?>
                                 </div>
-                                <div class="col-md-3 mb-3">
-                                        <?= $this->Form->control('data_nascimento', ['label' => 'Data de Nascimento', 'class' => 'form-control', 'type' => 'date']); ?>
-                                </div>
-                                <div class="col-md-3 mb-3">
-                                        <?= $this->Form->control('conselho', ['label' => 'Conselho', 'class' => 'form-control',]); ?>
+                                <div class="col-md-2 mb-3">
+                                        <?= $this->Form->control('data_nascimento', ['label' => 'Data de Nascimento', 'class' => 'form-control',]); ?>
                                 </div>
                                 <div class="col-md-3 mb-3">
                                         <?= $this->Form->control('email', ['label' => 'Email', 'class' => 'form-control',]); ?>
                                 </div>
                                 <div class="col-md-3 mb-3">
-                                        <?= $this->Form->control('telefone', ['label' => 'Telefone', 'class' => 'form-control', 'v-mask' => "'telefone'"]); ?>
+                                        <?= $this->Form->control('conselho', ['label' => 'Conselho', 'class' => 'form-control',]); ?>
                                 </div>
                                 <div class="col-md-3 mb-3">
-                                        <?= $this->Form->control('celular', ['label' => 'Celular', 'class' => 'form-control', 'v-mask' => "'celular'"]); ?>
+                                        <?= $this->Form->control('telefone', ['label' => 'Telefone', 'class' => 'form-control','v-mask' => "'telefone'",]); ?>
                                 </div>
-
+                                <div class="col-md-3 mb-3">
+                                        <?= $this->Form->control('celular', ['label' => 'Celular', 'class' => 'form-control','v-mask' => "'celular'"]); ?>
+                                </div>
                                 <div class="col-md-12">
                                         <div class="row">
                                                 <div class="col-md-12 mb-3 mt-3">
@@ -81,9 +80,7 @@ $this->BreadcrumbsPlus->add([['title' => 'Profissionais', 'url' => ['controller'
                                 </div>
 
                                 <div class="col-md-3 mb-3">
-
-
-                                        <?= $this->Form->control('logradouro', ['label' => 'Logradoudo', 'class' => 'form-control',]); ?>
+                                        <?= $this->Form->control('logradouro', ['label' => 'Logradouro', 'class' => 'form-control',]); ?>
                                 </div>
                                 <div class="col-md-1 mb-3">
                                         <?= $this->Form->control('numero', ['label' => 'Número', 'class' => 'form-control',]); ?>

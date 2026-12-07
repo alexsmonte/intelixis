@@ -369,10 +369,13 @@ function createVueIndex(extraConfig = {}) {
                     });
                     this.carregarDados();
                 } else {
+                    const data = resp.status === 409 ? await resp.json().catch(() => null) : null;
                     Swal.fire({
                         icon: 'error',
                         title: 'Erro ao excluir',
-                        text: 'Não foi possível excluir o registro. Tente novamente.'
+                        text: data?.success === false && typeof data.message === 'string' && data.message.trim()
+                            ? data.message
+                            : 'Não foi possível excluir o registro. Tente novamente.'
                     });
                 }
             } catch (err) {

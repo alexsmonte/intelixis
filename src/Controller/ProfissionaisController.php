@@ -4,7 +4,8 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Controller\Traits\SearchableTrait;
-use Cake\ORM\Query;
+use Cake\Http\Exception\BadRequestException;
+use Cake\ORM\Query\SelectQuery;
 use Cake\I18n\FrozenDate;
 
 /**
@@ -24,26 +25,147 @@ class ProfissionaisController extends AppController
      */
 
 
+    private function estabelecimentoAtual(): int
+    {
+        return (int)$this->request->getSession()->read('Auth.Estabelecimento.id');
+    }
+
+    /** O contexto e o tipo nunca sao determinados pelo corpo da requisicao. */
+    private function dadosCadastro(array $data, int $tipo, ?int $profissionalId = null): array
+    {
+        $campos = ['nome', 'documento', 'email', 'telefone', 'celular', 'cep',
+            'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf',
+            'ativar', 'data_nascimento'];
+        if ($tipo === 1) {
+            $campos = array_merge($campos, ['conselho', 'habilitar_programacao', 'periodos', 'servicos', 'convenios']);
+        }
+        $data = array_intersect_key($data, array_flip($campos));
+        foreach (['servicos' => 'Servicos', 'convenios' => 'Convenios'] as $campo => $alias) {
+            if (!array_key_exists($campo, $data)) {
+                continue;
+            }
+            $associacao = $data[$campo];
+            if (!is_array($associacao) || array_diff(array_keys($associacao), ['_ids']) || !array_key_exists('_ids', $associacao)) {
+                throw new BadRequestException('Associacao invalida.');
+            }
+            $ids = $associacao['_ids'];
+            if ($ids === '' || $ids === null) {
+                $ids = [];
+            }
+            if (!is_array($ids) || !array_is_list($ids)) {
+                throw new BadRequestException('Associacao invalida.');
+            }
+            $validados = [];
+            foreach ($ids as $id) {
+                if ($id === '') {
+                    continue;
+                }
+                if ((!is_string($id) && !is_int($id)) || !preg_match('/^[1-9][0-9]*$/D', (string)$id)
+                    || filter_var($id, FILTER_VALIDATE_INT) === false) {
+                    throw new BadRequestException('Identificador invalido.');
+                }
+                $validados[] = (int)$id;
+            }
+            $validados = array_values(array_unique($validados));
+            if ($validados && $this->Profissionais->getAssociation($alias)->getTarget()->find()
+                ->where(['id IN' => $validados, 'estabelecimento_id' => $this->estabelecimentoAtual()])->count() !== count($validados)) {
+                throw new BadRequestException('Associacao invalida para este estabelecimento.');
+            }
+            $data[$campo] = ['_ids' => $validados];
+        }
+        if (array_key_exists('periodos', $data)) {
+            if (!is_array($data['periodos'])) {
+                throw new BadRequestException('Periodos invalidos.');
+            }
+            $vistos = [];
+            $camposPeriodo = array_flip(['id', 'servico_id', 'local_id', 'convenio_id',
+                'data_hora_inicio', 'data_hora_fim', 'dia_semana', 'data_personalizada', 'cadeia_id', 'status']);
+            foreach ($data['periodos'] as &$periodo) {
+                if (!is_array($periodo)) {
+                    throw new BadRequestException('Periodo invalido.');
+                }
+                $periodo = array_intersect_key($periodo, $camposPeriodo);
+                $id = $periodo['id'] ?? null;
+                if ($id !== null && $id !== '') {
+                    $id = $this->idPositivo($id);
+                    if (!$profissionalId || isset($vistos[$id]) || !$this->Profissionais->Periodos->exists([
+                        'id' => $id, 'profissional_id' => $profissionalId,
+                        'estabelecimento_id' => $this->estabelecimentoAtual(),
+                    ])) {
+                        throw new BadRequestException('Periodo invalido para este profissional.');
+                    }
+                    $vistos[$id] = true;
+                    $periodo['id'] = $id;
+                } else {
+                    unset($periodo['id']);
+                }
+                foreach (['servico_id' => 'Servicos', 'local_id' => 'Locais', 'convenio_id' => 'Convenios'] as $campo => $alias) {
+                    if (!array_key_exists($campo, $periodo)) {
+                        continue;
+                    }
+                    if ($periodo[$campo] === '' || $periodo[$campo] === null) {
+                        $periodo[$campo] = null;
+                        continue;
+                    }
+                    $id = $this->idPositivo($periodo[$campo]);
+                    if (!$this->fetchTable($alias)->exists(['id' => $id, 'estabelecimento_id' => $this->estabelecimentoAtual()])) {
+                        throw new BadRequestException('Vinculo do periodo invalido para este estabelecimento.');
+                    }
+                    $periodo[$campo] = $id;
+                }
+                $periodo['estabelecimento_id'] = $this->estabelecimentoAtual();
+            }
+            unset($periodo);
+        }
+        return $data;
+    }
+
+    private function idPositivo(mixed $id): int
+    {
+        if ((!is_int($id) && !is_string($id)) || !preg_match('/^[1-9][0-9]*$/D', (string)$id)
+            || filter_var($id, FILTER_VALIDATE_INT) === false) {
+            throw new BadRequestException('Identificador invalido.');
+        }
+        return (int)$id;
+    }
+
+    private function escopoAssociacoes(bool $periodos = false): array
+    {
+        $id = $this->estabelecimentoAtual();
+        $contain = ['Servicos' => fn(SelectQuery $q) => $q->where(['Servicos.estabelecimento_id' => $id]),
+            'Convenios' => fn(SelectQuery $q) => $q->where(['Convenios.estabelecimento_id' => $id])];
+        if ($periodos) {
+            $contain['Periodos'] = fn(SelectQuery $q) => $q->where(['Periodos.estabelecimento_id' => $id]);
+        }
+        return $contain;
+    }
+
     public function index()
     {
         $query = $this->Profissionais->find()
             ->where([
-                'estabelecimento_id' => $this->getRequest()->getSession()->read('Auth.Estabelecimento.id'),
-                'tipo IN' => [1]
+                'Profissionais.estabelecimento_id' => $this->estabelecimentoAtual(),
+                'Profissionais.tipo IN' => [1]
             ])
-            ->contain(['Estabelecimentos', 'Servicos', 'Convenios']);
+            ->contain(['Estabelecimentos'] + $this->escopoAssociacoes());
         // pega o parâmetro do GET
         $estabelecimentoId = $this->request->getQuery('estabelecimento_id', );
         if (!empty($estabelecimentoId)) {
-            $query->where(['Profissionais.estabelecimento_id' => $estabelecimentoId]);
+            if ((string)$estabelecimentoId !== (string)$this->estabelecimentoAtual()) {
+                throw new BadRequestException('Estabelecimento invalido.');
+            }
         }
         $servicoId = $this->request->getQuery('servico_id', );
         if (!empty($servicoId)) {
-            $query->where(['Profissionais.servico_id' => $servicoId]);
+            $query->innerJoinWith('Servicos', fn(SelectQuery $q) => $q->where([
+                'Servicos.id' => $servicoId, 'Servicos.estabelecimento_id' => $this->estabelecimentoAtual(),
+            ]))->distinct();
         }
         $convenioId = $this->request->getQuery('convenio_id', );
         if (!empty($convenioId)) {
-            $query->where(['Profissionais.convenio_id' => $convenioId]);
+            $query->innerJoinWith('Convenios', fn(SelectQuery $q) => $q->where([
+                'Convenios.id' => $convenioId, 'Convenios.estabelecimento_id' => $this->estabelecimentoAtual(),
+            ]))->distinct();
         }
         $profissionais = $this->paginate($query);
 
@@ -51,14 +173,17 @@ class ProfissionaisController extends AppController
         // lista de estabelecimentos para o select
         $estabelecimentos = $this->Profissionais->Estabelecimentos
             ->find('list', ['keyField' => 'id', 'valueField' => 'nome_fantasia'])
+            ->where(['id' => $this->estabelecimentoAtual()])
             ->order(['nome_fantasia' => 'ASC'])
             ->all();
         $servicos = $this->Profissionais->Servicos
             ->find('list', ['keyField' => 'id', 'valueField' => 'nome'])
+            ->where(['estabelecimento_id' => $this->estabelecimentoAtual()])
             ->order(['nome' => 'ASC'])
             ->all();
         $convenios = $this->Profissionais->Convenios
             ->find('list', ['keyField' => 'id', 'valueField' => 'nome'])
+            ->where(['estabelecimento_id' => $this->estabelecimentoAtual()])
             ->order(['nome' => 'ASC'])
             ->all();
         $title = 'Lista de Profissionais'; // defina o título
@@ -85,10 +210,10 @@ class ProfissionaisController extends AppController
     public function visualizar($id = null)
     {
         //$profissional = $this->Profissionais->get($id, contain: ['Estabelecimentos', 'Convenios', 'Servicos', 'Agendamentos', 'Bloqueios', 'Periodos']);
-        $profissional = $this->Profissionais->get($id, [
-            'conditions' => ['estabelecimento_id' => $this->getRequest()->getSession()->read('Auth.Estabelecimento.id')],
-            'contain' => ['Estabelecimentos', 'Convenios', 'Servicos']
-        ]);
+        $profissional = $this->Profissionais->find()
+            ->where(['Profissionais.id' => $id, 'Profissionais.estabelecimento_id' => $this->estabelecimentoAtual()])
+            ->contain(['Estabelecimentos'] + $this->escopoAssociacoes())
+            ->firstOrFail();
         $this->set(compact('profissional'));
         if ($this->request->is('ajax')) {
             $this->viewBuilder()->disableAutoLayout();
@@ -110,7 +235,7 @@ class ProfissionaisController extends AppController
 
 
         if ($this->request->is('post')) {
-            $data = $this->request->getData();
+            $data = $this->dadosCadastro($this->request->getData(), 1);
             $data["estabelecimento_id"] = $this->getRequest()->getSession()->read('Auth.Estabelecimento.id');
             $data["tipo"] = 1;
 
@@ -120,7 +245,7 @@ class ProfissionaisController extends AppController
 
             if (!empty($data['periodos'])) {
                 $data['periodos'] = array_map(
-                    fn($periodo) => $periodo + ['estabelecimento_id' => $this->getRequest()->getSession()->read('Auth.Estabelecimento.id')],
+                    fn($periodo) => array_replace($periodo, ['estabelecimento_id' => $this->estabelecimentoAtual()]),
                     $data['periodos']
                 );
             }
@@ -168,16 +293,13 @@ class ProfissionaisController extends AppController
 
     public function editar($id = null)
     {
-        $profissional = $this->Profissionais->get($id, [
-            'conditions' => [
-                'estabelecimento_id' => $this->getRequest()->getSession()->read('Auth.Estabelecimento.id'),
-                'tipo IN' => [1]
-            ],
-            'contain' => ['Servicos', 'Convenios', 'Periodos']
-        ]);
+        $profissional = $this->Profissionais->find()
+            ->where(['Profissionais.id' => $id, 'Profissionais.estabelecimento_id' => $this->estabelecimentoAtual(), 'Profissionais.tipo' => 1])
+            ->contain($this->escopoAssociacoes(true))
+            ->firstOrFail();
 
         if ($this->request->is(['patch', 'post', 'put'])) {
-            $data = $this->request->getData();
+            $data = $this->dadosCadastro($this->request->getData(), 1, (int)$profissional->id);
             //debug($data);
             //die;
             try {
@@ -196,6 +318,7 @@ class ProfissionaisController extends AppController
                 if ($habilitarProgramacao === 0 || ($habilitarProgramacao === 1 && !$temPeriodos)) {
                     $this->Profissionais->Periodos->deleteAll([
                         'profissional_id' => $profissional->id,
+                        'estabelecimento_id' => $this->estabelecimentoAtual(),
                         'cadeia_id' => 1
                     ]);
                 }
@@ -205,7 +328,7 @@ class ProfissionaisController extends AppController
 
 
                     $data['periodos'] = array_map(
-                        fn($periodo) => $periodo + ['estabelecimento_id' => $this->getRequest()->getSession()->read('Auth.Estabelecimento.id')],
+                        fn($periodo) => array_replace($periodo, ['estabelecimento_id' => $this->estabelecimentoAtual()]),
                         $data['periodos']
                     );
 
@@ -247,7 +370,7 @@ class ProfissionaisController extends AppController
             ->all();
 
 
-        $title = 'Editar Serviço';
+        $title = 'Editar Profissional';
         $this->set(compact('profissional', 'convenios', 'servicos', 'title'));
     }
 
@@ -261,38 +384,71 @@ class ProfissionaisController extends AppController
     public function delete($id = null)
     {
         $this->request->allowMethod(['post', 'delete']);
-        $profissional = $this->Profissionais->get($id, [
-            'where' => [
-                'Profissionais.estabelecimento_id' => $this->getRequest()->getSession()->read('Auth.Estabelecimento.id'),
-                'tipo IN' => [1]
-            ]
-        ]);
+        $profissional = $this->Profissionais->find()
+            ->where(['Profissionais.id' => $id, 'Profissionais.estabelecimento_id' => $this->estabelecimentoAtual(), 'Profissionais.tipo' => 1])
+            ->firstOrFail();
 
-        if ($this->request->is('json') || $this->request->is('ajax')) {
-            $this->autoRender = false;
-            $success = $this->Profissionais->delete($profissional);
-            $this->response = $this->response
-                ->withType('application/json')
-                ->withStringBody(json_encode(['success' => (bool) $success]));
-            return $this->response;
-        }
-
-        if ($this->Profissionais->delete($profissional)) {
-            $this->Flash->success(__('Profissional excluído com sucesso.'));
-        } else {
-            $this->Flash->error(__('Ocorreu um erro ao excluir. Por favor, tente novamente.'));
-        }
-
-        return $this->redirect(['action' => 'index']);
+        return $this->excluirCadastro($profissional, 'index');
     }
 
 
-    use SearchableTrait;
+    use SearchableTrait {
+        doSearch as private;
+        doAdvancedSearch as private;
+        doDelete as private;
+    }
+
+    private function excluirCadastro($profissional, string $destino)
+    {
+        try {
+            $success = $this->Profissionais->excluirCadastro($profissional);
+        } catch (\Exception $e) {
+            // FK concorrente: nao apresentar detalhes do banco ao cliente.
+            $sqlstate = null;
+            for ($erro = $e; $erro !== null; $erro = $erro->getPrevious()) {
+                if ((string)$erro->getCode() === '23503' || ($erro instanceof \PDOException && ($erro->errorInfo[0] ?? null) === '23503')) {
+                    $sqlstate = '23503';
+                    break;
+                }
+            }
+            if ($sqlstate !== '23503') {
+                throw $e;
+            }
+            $success = false;
+            $message = __('Este cadastro possui vínculos e não pode ser excluído. Você pode desativá-lo.');
+        }
+        $message ??= $success ? __('Cadastro excluído com sucesso.') : __('Não foi possível excluir o cadastro.');
+        if ($this->request->is('json') || $this->request->is('ajax') || $this->request->accepts('application/json')) {
+            return $this->response->withStatus($success ? 200 : 409)->withType('application/json')
+                ->withStringBody(json_encode(['success' => (bool)$success, 'message' => $message]));
+        }
+        if ($success) {
+            $this->Flash->success($message);
+        } else {
+            $this->Flash->error($message);
+        }
+        return $this->redirect(['action' => $destino]);
+    }
 
 
 
     public function search()
     {
+        $this->request->allowMethod(['get']);
+        foreach (['q', 'nome', 'email', 'ativar', 'sort', 'direction', 'page', 'limit'] as $campo) {
+            $valor = $this->request->getQuery($campo);
+            if ($valor !== null && !is_scalar($valor)) {
+                throw new BadRequestException('Filtro invalido.');
+            }
+        }
+        $tipo = $this->request->getQuery('tipo');
+        if ($tipo !== null && (!is_scalar($tipo) || !in_array((string)$tipo, ['1', '2', '1,2', '2,1', ''], true))) {
+            throw new BadRequestException('Tipo invalido.');
+        }
+        $ativar = $this->request->getQuery('ativar');
+        if ($ativar !== null && !in_array((string)$ativar, ['', '0', '1'], true)) {
+            throw new BadRequestException('Situacao invalida.');
+        }
 
         $allowedFilters = [
             'estabelecimento_id' => ['field' => 'Profissionais.estabelecimento_id', 'value' => $this->getRequest()->getSession()->read('Auth.Estabelecimento.id')],
@@ -316,14 +472,17 @@ class ProfissionaisController extends AppController
     {
         $this->request->allowMethod(['get']);
         $termo = $this->request->getQuery('termo');
-        $query = $this->Profissionais->find();
+        if ($termo !== null && !is_string($termo)) {
+            throw new BadRequestException('Termo invalido.');
+        }
+        $query = $this->Profissionais->find()
+            ->where(['Profissionais.estabelecimento_id' => $this->estabelecimentoAtual()]);
 
         if (!empty($termo)) {
             $query->where([
-                'Profissionais.estabelecimento_id' => $this->getRequest()->getSession()->read('Auth.Estabelecimento.id'),
                 'OR' => [
                     "Profissionais.nome LIKE" => "%$termo%",
-                    "Profissionais.email LIKE " => "%$termo%",
+                    "Profissionais.email LIKE" => "%$termo%",
                 ]
             ]);
         }
@@ -342,6 +501,7 @@ class ProfissionaisController extends AppController
         $this->response = $this->response
             ->withType('application/json')
             ->withStringBody(json_encode($res));
+        return $this->response;
     }
 
     #FORNECEDOR
@@ -349,14 +509,16 @@ class ProfissionaisController extends AppController
     {
         $query = $this->Profissionais->find()
             ->where([
-                'estabelecimento_id' => $this->getRequest()->getSession()->read('Auth.Estabelecimento.id'),
-                'tipo IN' => [2]
+                'Profissionais.estabelecimento_id' => $this->estabelecimentoAtual(),
+                'Profissionais.tipo IN' => [2]
             ])
             ->contain(['Estabelecimentos']);
         // pega o parâmetro do GET
         $estabelecimentoId = $this->request->getQuery('estabelecimento_id', );
         if (!empty($estabelecimentoId)) {
-            $query->where(['Profissionais.estabelecimento_id' => $estabelecimentoId]);
+            if ((string)$estabelecimentoId !== (string)$this->estabelecimentoAtual()) {
+                throw new BadRequestException('Estabelecimento invalido.');
+            }
         }
 
         $profissionais = $this->paginate($query);
@@ -365,6 +527,7 @@ class ProfissionaisController extends AppController
         // lista de estabelecimentos para o select
         $estabelecimentos = $this->Profissionais->Estabelecimentos
             ->find('list', ['keyField' => 'id', 'valueField' => 'nome_fantasia'])
+            ->where(['id' => $this->estabelecimentoAtual()])
             ->order(['nome_fantasia' => 'ASC'])
             ->all();
         $title = 'Lista de Fornecedores'; // defina o título
@@ -383,7 +546,7 @@ class ProfissionaisController extends AppController
 
 
         if ($this->request->is('post')) {
-            $data = $this->request->getData();
+            $data = $this->dadosCadastro($this->request->getData(), 2);
             $data["estabelecimento_id"] = $this->getRequest()->getSession()->read('Auth.Estabelecimento.id');
             $data["tipo"] = 2;
 
@@ -420,15 +583,12 @@ class ProfissionaisController extends AppController
 
     public function fornecedorEditar($id = null)
     {
-        $profissional = $this->Profissionais->get($id, [
-            'conditions' => [
-                'estabelecimento_id' => $this->getRequest()->getSession()->read('Auth.Estabelecimento.id'),
-                'tipo IN' => [2]
-            ],
-        ]);
+        $profissional = $this->Profissionais->find()
+            ->where(['Profissionais.id' => $id, 'Profissionais.estabelecimento_id' => $this->estabelecimentoAtual(), 'Profissionais.tipo' => 2])
+            ->firstOrFail();
 
         if ($this->request->is(['patch', 'post', 'put'])) {
-            $data = $this->request->getData();
+            $data = $this->dadosCadastro($this->request->getData(), 2);
             //debug($data);
             //die;
 
@@ -465,29 +625,11 @@ class ProfissionaisController extends AppController
     public function fornecedorDelete($id = null)
     {
         $this->request->allowMethod(['post', 'delete']);
-        $profissional = $this->Profissionais->get($id, [
-            'where' => [
-                'Profissionais.estabelecimento_id' => $this->getRequest()->getSession()->read('Auth.Estabelecimento.id'),
-                'tipo IN' => [2]
-            ]
-        ]);
+        $profissional = $this->Profissionais->find()
+            ->where(['Profissionais.id' => $id, 'Profissionais.estabelecimento_id' => $this->estabelecimentoAtual(), 'Profissionais.tipo' => 2])
+            ->firstOrFail();
 
-        if ($this->request->is('json') || $this->request->is('ajax')) {
-            $this->autoRender = false;
-            $success = $this->Profissionais->delete($profissional);
-            $this->response = $this->response
-                ->withType('application/json')
-                ->withStringBody(json_encode(['success' => (bool) $success]));
-            return $this->response;
-        }
-
-        if ($this->Profissionais->delete($profissional)) {
-            $this->Flash->success(__('Fornecedor excluído com sucesso.'));
-        } else {
-            $this->Flash->error(__('Ocorreu um erro ao excluir. Por favor, tente novamente.'));
-        }
-
-        return $this->redirect(['action' => 'fornecedorIndex']);
+        return $this->excluirCadastro($profissional, 'fornecedorIndex');
     }
 
 

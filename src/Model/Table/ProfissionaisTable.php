@@ -196,7 +196,22 @@ class ProfissionaisTable extends Table
     {
         $rules->add($rules->existsIn(['estabelecimento_id'], 'Estabelecimentos'), ['errorField' => 'estabelecimento_id']);
 
+        $rules->add($rules->isUnique(['estabelecimento_id', 'documento']), [
+            'errorField' => 'documento',
+            'message' => __('Já existe um cadastro com este documento.'),
+        ]);
+
         return $rules;
+    }
+
+    /** Exclui somente o cadastro; os vínculos são protegidos pelas FKs. */
+    public function excluirCadastro(EntityInterface $profissional): bool
+    {
+        return $this->deleteAll([
+            'id' => $profissional->id,
+            'estabelecimento_id' => $profissional->estabelecimento_id,
+            'tipo' => $profissional->tipo,
+        ]) === 1;
     }
 
     public function findAtivar(SelectQuery $query)

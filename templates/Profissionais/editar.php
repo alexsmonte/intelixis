@@ -15,7 +15,7 @@ $indisponiveis = $agrupados['3'] ?? [];
 
 <?php
 
-$this->BreadcrumbsPlus->add([['title' => 'Profissionais', 'url' => ['controller' => 'Profissionais', 'action' => 'index']], ['title' => 'Novo']]);
+$this->BreadcrumbsPlus->add([['title' => 'Profissionais', 'url' => ['controller' => 'Profissionais', 'action' => 'index']], ['title' => 'Editar']]);
 
 
 
@@ -31,6 +31,7 @@ $this->BreadcrumbsPlus->add([['title' => 'Profissionais', 'url' => ['controller'
                         </div>
 
                         <?= $this->Form->create($profissional) ?>
+                        <?= $this->Form->error('documento') ?>
 
                         <div class="col-md-3 mb-3">
                                 <div class="form-check form-switch">
@@ -51,23 +52,26 @@ $this->BreadcrumbsPlus->add([['title' => 'Profissionais', 'url' => ['controller'
                                                 </div>
                                         </div>
                                 </div>
-                                <div class="col-md-6 mb-3">
+                                <div class="col-md-5 mb-3">
                                         <?= $this->Form->control('nome', ['label' => 'Nome Completo', 'class' => 'form-control',]); ?>
                                 </div>
-                                <div class="col-md-3 mb-3">
-                                        <?= $this->Form->control('data_nascimento', ['label' => 'Data de Nascimento', 'class' => 'form-control',]); ?>
+                                <div class="col-md-2 mb-3">
+                                        <?= $this->Form->control('documento', ['label' => 'CPF/CNPJ', 'class' => 'form-control', 'v-mask' => "'documento'", 'maxlength' => 18]); ?>
                                 </div>
-                                <div class="col-md-3 mb-3">
-                                        <?= $this->Form->control('conselho', ['label' => 'Conselho', 'class' => 'form-control',]); ?>
+                                <div class="col-md-2 mb-3">
+                                        <?= $this->Form->control('data_nascimento', ['label' => 'Data de Nascimento', 'class' => 'form-control',]); ?>
                                 </div>
                                 <div class="col-md-3 mb-3">
                                         <?= $this->Form->control('email', ['label' => 'Email', 'class' => 'form-control',]); ?>
                                 </div>
                                 <div class="col-md-3 mb-3">
-                                        <?= $this->Form->control('telefone', ['label' => 'Telefone', 'class' => 'form-control',]); ?>
+                                        <?= $this->Form->control('conselho', ['label' => 'Conselho', 'class' => 'form-control',]); ?>
                                 </div>
                                 <div class="col-md-3 mb-3">
-                                        <?= $this->Form->control('celular', ['label' => 'Celular', 'class' => 'form-control',]); ?>
+                                        <?= $this->Form->control('telefone', ['label' => 'Telefone', 'class' => 'form-control','v-mask' => "'telefone'",]); ?>
+                                </div>
+                                <div class="col-md-3 mb-3">
+                                        <?= $this->Form->control('celular', ['label' => 'Celular', 'class' => 'form-control','v-mask' => "'celular'"]); ?>
                                 </div>
                                 <div class="col-md-12">
                                         <div class="row">
@@ -118,7 +122,7 @@ $this->BreadcrumbsPlus->add([['title' => 'Profissionais', 'url' => ['controller'
                                                         'multiple' => 'multiple',
                                                         'class' => 'select2-multiple form-control',
                                                         'options' => $convenios,
-                                                        'label' => 'Convênios que cobrem este serviço'
+                                                        'label' => 'Convênios atendidos pelo profissional'
                                                 ]); ?>
                                         </div>
                                 </div>
@@ -138,7 +142,7 @@ $this->BreadcrumbsPlus->add([['title' => 'Profissionais', 'url' => ['controller'
                                                         'multiple' => 'multiple',
                                                         'class' => 'select2-multiple form-control',
                                                         'options' => $servicos,
-                                                        'label' => 'Profissionais que atendem este serviço'
+                                                        'label' => 'Serviços atendidos pelo profissional'
                                                 ]); ?>
                                         </div>
                                 </div>
@@ -188,3 +192,6 @@ $this->BreadcrumbsPlus->add([['title' => 'Profissionais', 'url' => ['controller'
 <?= $this->Html->script('vue/programacao-personalizada.js') ?>
 <?= $this->Html->script('vue/programacao-indisponivel.js') ?>
 <?= $this->Html->script('vue/cep-autocomplete.js?v=' . filemtime(WWW_ROOT . 'js/vue/cep-autocomplete.js')) ?>
+
+<!-- vue-masks -->
+<?= $this->Html->script('vue/vue-masks.js') ?>
