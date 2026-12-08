@@ -1,7 +1,6 @@
 <?php
 $this->BreadcrumbsPlus->add([['title' => 'Convênios']]);
 ?>
-<script src="https://cdn.jsdelivr.net/npm/@iconify/iconify@3/dist/iconify.min.js"></script>
 <?= $this->element('barra-titulo', ['title' => $title]); ?>
 <?= $this->Html->css('index')?>
 <?= $this->Html->css('barra-filtro')?>
@@ -158,7 +157,6 @@ $this->BreadcrumbsPlus->add([['title' => 'Convênios']]);
     </div>
 </div>
 
-<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
 <?= $this->Html->script('vue/vue-index.js?v=' . filemtime(WWW_ROOT . 'js/vue/vue-index.js'))?>
 <script>
     createVueIndex({

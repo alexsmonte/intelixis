@@ -105,6 +105,59 @@ class ConveniosHttpHom004Test extends Hom003Base
         self::assertFalse($this->conv->exists(['nome' => $nome]), 'Cadastro invalido foi persistido.');
     }
 
+    #[Group('perf001')]
+    public function testPerf001IndexIndependeDaPaginacaoDoBackend(): void
+    {
+        $this->autenticar();
+        $this->configRequest(['headers' => ['Accept' => 'text/html']]);
+        $this->get('/convenios?page=999999');
+        $this->assertResponseCode(200);
+        $this->assertResponseContains('id="app"');
+    }
+
+    #[Group('perf001')]
+    public function testPerf001IndexCarregaDependenciasUmaVez(): void
+    {
+        $this->autenticar();
+        $this->configRequest(['headers' => ['Accept' => 'text/html']]);
+        $this->get('/convenios');
+        $this->assertResponseCode(200);
+        $html = (string)$this->_response->getBody();
+        self::assertSame(1, substr_count($html, 'https://unpkg.com/vue@3/dist/vue.global.prod.js'));
+        self::assertSame(1, substr_count($html, 'https://cdn.jsdelivr.net/npm/@iconify/iconify@3/dist/iconify.min.js'));
+    }
+
+    #[Group('perf001')]
+    public function testPerf001SearchPaginaNoBackendComEscopo(): void
+    {
+        $prefixo = $this->nome();
+        $registros = [];
+        foreach ([[self::A, ' A'], [self::A, ' B'], [self::B, ' C']] as [$est, $sufixo]) {
+            $registros[] = $this->gravar($this->conv, [
+                'estabelecimento_id' => $est,
+                'nome' => $prefixo . $sufixo,
+                'ativar' => true,
+                'habilitar_programacao' => false,
+            ]);
+        }
+        $this->autenticar();
+        $this->configRequest(['headers' => ['Accept' => 'application/json']]);
+        foreach ([1, 2] as $pagina) {
+            $this->get('/convenios/search?limit=1&page=' . $pagina . '&q=' . rawurlencode($prefixo)
+                . '&estabelecimento_id=' . self::B);
+            $this->assertResponseCode(200);
+            $json = json_decode((string)$this->_response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+            self::assertCount(1, $json['data']);
+            self::assertSame((int)$registros[$pagina - 1]->id, (int)$json['data'][0]['id']);
+            self::assertSame(self::A, (int)$json['data'][0]['estabelecimento_id']);
+            self::assertSame($pagina, $json['paginator']['page']);
+            self::assertSame(1, $json['paginator']['limit']);
+            self::assertSame(1, $json['paginator']['count']);
+            self::assertSame(2, $json['paginator']['total']);
+            self::assertSame(2, $json['paginator']['pageCount']);
+        }
+    }
+
     public function testSearch2SemTermoIsolaClinica(): void
     {
         $a = $this->convenio(self::A);

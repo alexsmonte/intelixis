@@ -47,9 +47,8 @@ class ConveniosController extends AppController
     public function index()
     {
         $this->request->allowMethod(['get']);
-        $convenios = $this->paginate($this->consulta()->contain(['Estabelecimentos']));
-        $title = 'Convênios';
-        $this->set(compact('convenios', 'title'));
+        $this->estabelecimentoId();
+        $this->set('title', 'Convênios');
     }
 
     public function visualizar($id = null)
