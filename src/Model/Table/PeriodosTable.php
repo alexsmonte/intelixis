@@ -74,6 +74,16 @@ class PeriodosTable extends Table
         ]);
     }
 
+    /** Consulta com escopo obrigatório; não aceita estabelecimento do formulário. */
+    public function consultaDoEstabelecimento(int $estabelecimentoId): SelectQuery
+    {
+        if ($estabelecimentoId <= 0) {
+            throw new \InvalidArgumentException('Estabelecimento inválido.');
+        }
+
+        return $this->find()->where(['Periodos.estabelecimento_id' => $estabelecimentoId]);
+    }
+
     /**
      * Default validation rules.
      *
@@ -141,8 +151,54 @@ class PeriodosTable extends Table
         $rules->add($rules->existsIn(['estabelecimento_id'], 'Estabelecimentos'), ['errorField' => 'estabelecimento_id']);
         $rules->add($rules->existsIn(['profissional_id'], 'Profissionais'), ['errorField' => 'profissional_id']);
         $rules->add($rules->existsIn(['servico_id'], 'Servicos'), ['errorField' => 'servico_id']);
+        // HOM-003-005: a FK simples não garante que serviço e período sejam da mesma clínica.
+        $rules->add(function ($entity, $options): bool {
+            if ($entity->servico_id === null) {
+                return true;
+            }
+
+            return $this->Servicos->exists([
+                'Servicos.id' => $entity->servico_id,
+                'Servicos.estabelecimento_id' => $entity->estabelecimento_id,
+            ]);
+        }, 'servicoMesmoEstabelecimento', [
+            'errorField' => 'estabelecimento_id',
+            'message' => __('O período não corresponde ao serviço informado.'),
+        ]);
         $rules->add($rules->existsIn(['local_id'], 'Locais'), ['errorField' => 'local_id']);
         $rules->add($rules->existsIn(['convenio_id'], 'Convenios'), ['errorField' => 'convenio_id']);
+
+        // HOM-003-018: nenhuma referencia opcional pode cruzar estabelecimentos.
+        foreach (['profissional_id' => 'Profissionais', 'local_id' => 'Locais',
+            'convenio_id' => 'Convenios'] as $campo => $alias) {
+            $rules->add(function ($entity, $options) use ($campo, $alias): bool {
+                if ($entity->get($campo) === null) {
+                    return true;
+                }
+
+                $conditions = [
+                    $alias . '.id' => $entity->get($campo),
+                    $alias . '.estabelecimento_id' => $entity->estabelecimento_id,
+                ];
+                if ($alias === 'Profissionais') {
+                    $conditions['Profissionais.tipo'] = 1;
+                }
+
+                return $this->getAssociation($alias)->getTarget()->exists($conditions);
+            }, $campo . 'MesmoEstabelecimento', [
+                'errorField' => $campo,
+                'message' => __('Vínculo inválido para o período.'),
+            ]);
+        }
+        $rules->addUpdate(function ($entity, $options): bool {
+            return $this->exists([
+                'Periodos.id' => $entity->id,
+                'Periodos.estabelecimento_id' => $entity->estabelecimento_id,
+            ]);
+        }, 'estabelecimentoImutavel', [
+            'errorField' => 'estabelecimento_id',
+            'message' => __('Não é possível transferir o período.'),
+        ]);
 
         return $rules;
     }

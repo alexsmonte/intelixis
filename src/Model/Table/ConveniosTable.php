@@ -78,6 +78,7 @@ class ConveniosTable extends Table
             'foreignKey' => 'convenio_id',
             'targetForeignKey' => 'servico_id',
             'joinTable' => 'convenios_servicos',
+            'through' => 'ConveniosServicos',
         ]);
     }
 

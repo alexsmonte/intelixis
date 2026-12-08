@@ -22,6 +22,7 @@
                 required: false,
                 default: null,
             },
+            desabilitarUrl: { type: String, default: "" },
             baseUrl: {
                 type: String,
                 default: '/',
@@ -210,7 +211,61 @@
                 }
             };
 
-            return { habilitar, dias, periodos, validarDia, removerDia, carregando, mensagem, tipoMensagem };
+            // Apenas Serviços opta pela desativação imediata; demais módulos mantêm o fluxo.
+            const alterarProgramacao = async (event) => {
+                const novo = event.target.checked;
+                if (!props.desabilitarUrl || novo) {
+                    habilitar.value = novo;
+                    return;
+                }
+                event.target.checked = habilitar.value;
+                if (carregando.value) return;
+                carregando.value = true;
+                try {
+                    const result = await Swal.fire({
+                        title: "Desabilitar programação?",
+                        text: "Os horários semanais cadastrados serão excluídos imediatamente, mesmo sem salvar o formulário. Deseja continuar?",
+                        icon: "warning",
+                        showCancelButton: true,
+                        confirmButtonText: "Sim, desabilitar",
+                        cancelButtonText: "Cancelar",
+                        focusCancel: true,
+                        showLoaderOnConfirm: true,
+                        allowOutsideClick: () => !Swal.isLoading(),
+                        allowEscapeKey: () => !Swal.isLoading(),
+                        preConfirm: async () => {
+                            try {
+                                const resp = await fetch(props.desabilitarUrl, {
+                                    method: "POST",
+                                    credentials: "same-origin",
+                                    headers: { "X-CSRF-Token": props.token, "Accept": "application/json" },
+                                });
+                                const data = await resp.json();
+                                if (!resp.ok || data.success !== true) {
+                                    throw new Error(data.message || "Não foi possível desabilitar a programação.");
+                                }
+                                return true;
+                            } catch (error) {
+                                Swal.showValidationMessage("Não foi possível confirmar a exclusão. Recarregue a página antes de tentar novamente.");
+                                return false;
+                            }
+                        },
+                    });
+                    if (result.isConfirmed && result.value === true) {
+                        dias.value.forEach(dia => {
+                            dia.ativo = false;
+                            dia.inicio = "";
+                            dia.fim = "";
+                            dia.registroId = null;
+                        });
+                        habilitar.value = false;
+                    }
+                } finally {
+                    carregando.value = false;
+                }
+            };
+
+            return { habilitar, dias, periodos, validarDia, removerDia, carregando, mensagem, tipoMensagem, alterarProgramacao };
         },
 
         template: `
@@ -220,7 +275,7 @@
         <div class="form-group mb-4">
           
           <div class="form-check form-switch">
-            <input class="form-check-input" type="checkbox" v-model="habilitar">
+            <input class="form-check-input" type="checkbox" :checked="habilitar" :disabled="carregando" @change="alterarProgramacao">
             <label class="form-check-label">Habilitar Programação</label>
           </div>
         </div>
@@ -282,14 +337,21 @@
                 const habilitarInicial = el.dataset.habilitarInicial === 'true';
                 const token = el.dataset.token || null;
                 const baseUrl = el.dataset.baseUrl || '/';
+                const desabilitarUrl = el.dataset.desabilitarUrl || '';
 
-                createApp(ProgramacaoSemanal, {
+                const componente = createApp(ProgramacaoSemanal, {
                     programacaoInicial, // agora realmente passa a programação inicial
                    
                     habilitarInicial,
                     token,
-                    baseUrl
+                    baseUrl,
+                    desabilitarUrl
                 }).mount(el);
+                if (desabilitarUrl) {
+                    el.closest('form')?.addEventListener('submit', event => {
+                        if (componente.carregando) event.preventDefault();
+                    }, true);
+                }
               
             });
         });

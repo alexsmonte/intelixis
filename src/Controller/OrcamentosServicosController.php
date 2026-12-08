@@ -20,10 +20,29 @@ class OrcamentosServicosController extends AppController
      */
     public function delete($id = null)
     {
-        $this->request->allowMethod(['delete', 'ajax']);
+        $this->request->allowMethod(['post', 'delete']);
+        $estabelecimentoId = (int)$this->request->getSession()->read('Auth.Estabelecimento.id');
 
         try {
-            $item = $this->OrcamentosServicos->get($id);
+            // HOM-003-016: o item pertence ao estabelecimento do orçamento.
+            $item = $estabelecimentoId > 0 && $id !== null
+                ? $this->OrcamentosServicos->find()
+                    ->innerJoinWith('Orcamentos', function ($query) use ($estabelecimentoId) {
+                        return $query->where(['Orcamentos.estabelecimento_id' => $estabelecimentoId]);
+                    })
+                    ->where(['OrcamentosServicos.id' => $id])
+                    ->first()
+                : null;
+
+            if ($item === null) {
+                return $this->response
+                    ->withStatus(404)
+                    ->withType('application/json')
+                    ->withStringBody(json_encode([
+                        'success' => false,
+                        'message' => 'Item não encontrado.',
+                    ]));
+            }
 
             if ($this->OrcamentosServicos->delete($item)) {
                 $response = [

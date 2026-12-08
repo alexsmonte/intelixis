@@ -62,9 +62,7 @@ $this->BreadcrumbsPlus->add([
                     ]); ?>
                 </div>
 
-                <div class="col-md-3 mb-3" data-vue="duracao-picker" data-duracao-inicial="<?= h($servico->duracao) ?>">
-                    <!-- Componente de duração: converte para minutos antes de enviar -->
-                </div>
+                <?= $this->element('servicos/duracao', ['servico' => $servico]) ?>
             </div>
 
             <div class="row">
@@ -101,7 +99,9 @@ $this->BreadcrumbsPlus->add([
 
             <!-- Programação semanal Vue -->
             <div data-vue="programacao-semanal" data-programacao-inicial='<?= json_encode($semanal ?? []) ?>'
-                data-habilitar-inicial="<?= $servico->habilitar_programacao ? 'true' : 'false' ?>">
+                data-habilitar-inicial="<?= $servico->habilitar_programacao ? 'true' : 'false' ?>"
+                data-token="<?= h($this->request->getAttribute('csrfToken')) ?>"
+                data-desabilitar-url="<?= h($this->Url->build(['controller' => 'Servicos', 'action' => 'desabilitarProgramacao', $servico->id])) ?>">
                 <!-- Inputs hidden gerados pelo Vue ficarão aqui dentro do form -->
             </div>
 

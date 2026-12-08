@@ -3,6 +3,9 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use Cake\Http\Exception\NotFoundException;
+use Cake\ORM\Query\SelectQuery;
+
 /**
  * Periodos Controller
  *
@@ -10,128 +13,144 @@ namespace App\Controller;
  */
 class PeriodosController extends AppController
 {
-    /**
-     * Index method
-     *
-     * @return \Cake\Http\Response|null|void Renders view
-     */
+    private function estabelecimentoAtual(): int
+    {
+        $id = (int)$this->request->getSession()->read('Auth.Estabelecimento.id');
+        if ($id <= 0) {
+            throw new NotFoundException('Período não encontrado.');
+        }
+
+        return $id;
+    }
+
+    private function consultaComVinculos(int $estabelecimentoId): SelectQuery
+    {
+        $contain = ['Estabelecimentos'];
+        foreach (['Profissionais', 'Servicos', 'Locais', 'Convenios'] as $alias) {
+            $contain[$alias] = static fn(SelectQuery $q): SelectQuery =>
+                $q->where([$alias . '.estabelecimento_id' => $estabelecimentoId]);
+        }
+
+        return $this->Periodos->consultaDoEstabelecimento($estabelecimentoId)->contain($contain);
+    }
+
+    private function buscarPeriodo($id, bool $comVinculos = false)
+    {
+        $estabelecimentoId = $this->estabelecimentoAtual();
+        if ((!is_string($id) && !is_int($id)) ||
+            filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
+            throw new NotFoundException('Período não encontrado.');
+        }
+        $query = $comVinculos ? $this->consultaComVinculos($estabelecimentoId)
+            : $this->Periodos->consultaDoEstabelecimento($estabelecimentoId);
+        $periodo = $query->where(['Periodos.id' => $id])->first();
+        if ($periodo === null) {
+            throw new NotFoundException('Período não encontrado.');
+        }
+
+        return $periodo;
+    }
+
+    private function listas(int $estabelecimentoId): void
+    {
+        $estabelecimentos = $this->Periodos->Estabelecimentos->find('list', limit: 200)
+            ->where(['Estabelecimentos.id' => $estabelecimentoId])->all();
+        $profissionais = $this->Periodos->Profissionais->find('list', limit: 200)
+            ->where(['Profissionais.estabelecimento_id' => $estabelecimentoId, 'Profissionais.tipo' => 1])->all();
+        $servicos = $this->Periodos->Servicos->find('list', limit: 200)
+            ->where(['Servicos.estabelecimento_id' => $estabelecimentoId])->all();
+        $locais = $this->Periodos->Locais->find('list', limit: 200)
+            ->where(['Locais.estabelecimento_id' => $estabelecimentoId])->all();
+        $convenios = $this->Periodos->Convenios->find('list', limit: 200)
+            ->where(['Convenios.estabelecimento_id' => $estabelecimentoId])->all();
+        $this->set(compact('estabelecimentos', 'profissionais', 'servicos', 'locais', 'convenios'));
+    }
+
+    private function dadosFormulario(int $estabelecimentoId): array
+    {
+        $campos = ['profissional_id', 'servico_id', 'local_id', 'convenio_id',
+            'data_hora_inicio', 'data_hora_fim', 'dia_semana', 'data_personalizada', 'cadeia_id', 'status'];
+        $data = array_intersect_key($this->request->getData(), array_flip($campos));
+        $data['estabelecimento_id'] = $estabelecimentoId;
+
+        return $data;
+    }
+
     public function index()
     {
-        $query = $this->Periodos->find()
-            ->contain(['Estabelecimentos', 'Profissionais', 'Servicos', 'Locais', 'Convenios']);
-        $periodos = $this->paginate($query);
-
+        $id = $this->estabelecimentoAtual();
+        $periodos = $this->paginate($this->consultaComVinculos($id));
+        $this->listas($id);
         $this->set(compact('periodos'));
     }
 
-    /**
-     * View method
-     *
-     * @param string|null $id Periodo id.
-     * @return \Cake\Http\Response|null|void Renders view
-     * @throws \Cake\Datasource\Exception\RecordNotFoundException When record not found.
-     */
     public function view($id = null)
     {
-        $periodo = $this->Periodos->get($id, contain: ['Estabelecimentos', 'Profissionais', 'Servicos', 'Locais', 'Convenios']);
+        $periodo = $this->buscarPeriodo($id, true);
         $this->set(compact('periodo'));
     }
 
-    /**
-     * Add method
-     *
-     * @return \Cake\Http\Response|null|void Redirects on successful add, renders view otherwise.
-     */
     public function novo()
     {
+        $id = $this->estabelecimentoAtual();
         $periodo = $this->Periodos->newEmptyEntity();
         if ($this->request->is('post')) {
-              // Debug inicial para ver os dados do form
-        debug($this->request->getData());
-        die;
-            $periodo = $this->Periodos->patchEntity($periodo, $this->request->getData());
-            if ($this->Periodos->save($periodo)) {
-                $this->Flash->success(__('The periodo has been saved.'));
+            $periodo = $this->Periodos->patchEntity($periodo, $this->dadosFormulario($id), ['associated' => []]);
+            if ($this->Periodos->save($periodo, ['associated' => []])) {
+                $this->Flash->success(__('Período cadastrado.'));
 
                 return $this->redirect(['action' => 'index']);
             }
-            $this->Flash->error(__('The periodo could not be saved. Please, try again.'));
+            $this->Flash->error(__('Não foi possível cadastrar o período.'));
         }
-        $estabelecimentos = $this->Periodos->Estabelecimentos->find('list', limit: 200)->all();
-        $profissionais = $this->Periodos->Profissionais->find('list', limit: 200)->all();
-        $servicos = $this->Periodos->Servicos->find('list', limit: 200)->all();
-        $locais = $this->Periodos->Locais->find('list', limit: 200)->all();
-        $convenios = $this->Periodos->Convenios->find('list', limit: 200)->all();
-        $this->set(compact('periodo', 'estabelecimentos', 'profissionais', 'servicos', 'locais', 'convenios'));
+        $this->listas($id);
+        $this->set(compact('periodo'));
     }
 
-    /**
-     * Edit method
-     *
-     * @param string|null $id Periodo id.
-     * @return \Cake\Http\Response|null|void Redirects on successful edit, renders view otherwise.
-     * @throws \Cake\Datasource\Exception\RecordNotFoundException When record not found.
-     */
     public function edit($id = null)
     {
-        $periodo = $this->Periodos->get($id, contain: []);
+        $periodo = $this->buscarPeriodo($id);
+        $estabelecimentoId = $this->estabelecimentoAtual();
         if ($this->request->is(['patch', 'post', 'put'])) {
-            $periodo = $this->Periodos->patchEntity($periodo, $this->request->getData());
-            if ($this->Periodos->save($periodo)) {
-                $this->Flash->success(__('The periodo has been saved.'));
+            $periodo = $this->Periodos->patchEntity($periodo, $this->dadosFormulario($estabelecimentoId), ['associated' => []]);
+            if ($this->Periodos->save($periodo, ['associated' => []])) {
+                $this->Flash->success(__('Período atualizado.'));
 
                 return $this->redirect(['action' => 'index']);
             }
-            $this->Flash->error(__('The periodo could not be saved. Please, try again.'));
+            $this->Flash->error(__('Não foi possível atualizar o período.'));
         }
-        $estabelecimentos = $this->Periodos->Estabelecimentos->find('list', limit: 200)->all();
-        $profissionais = $this->Periodos->Profissionais->find('list', limit: 200)->all();
-        $servicos = $this->Periodos->Servicos->find('list', limit: 200)->all();
-        $locais = $this->Periodos->Locais->find('list', limit: 200)->all();
-        $convenios = $this->Periodos->Convenios->find('list', limit: 200)->all();
-        $this->set(compact('periodo', 'estabelecimentos', 'profissionais', 'servicos', 'locais', 'convenios'));
+        $this->listas($estabelecimentoId);
+        $this->set(compact('periodo'));
     }
 
-    /**
-     * Delete method
-     *
-     * @param string|null $id Periodo id.
-     * @return \Cake\Http\Response|null Redirects to index.
-     * @throws \Cake\Datasource\Exception\RecordNotFoundException When record not found.
-     */
     public function delete($id = null)
     {
         $this->request->allowMethod(['post', 'delete']);
-        $conditions = ['Periodos.estabelecimento_id' => $this->request->getSession()->read('Auth.Estabelecimento.id')];
-
+        $json = $this->request->is('ajax') ||
+            str_contains(strtolower($this->request->getHeaderLine('Accept')), 'application/json');
         try {
-            $periodo = $this->Periodos->get($id, ['conditions' => $conditions]);
-        } catch (RecordNotFoundException $e) {
-            if (empty($periodo)) {
-                if ($this->request->is('ajax') || $this->request->accepts('application/json')) {
-                    return $this->response->withType('application/json')
-                        ->withStringBody(json_encode(['success' => false, 'message' => 'Período não encontrado.']));
-                }
+            $periodo = $this->buscarPeriodo($id);
+        } catch (NotFoundException $e) {
+            if (!$json) {
+                throw $e;
             }
-        }
 
+            return $this->response->withStatus(404)->withType('application/json')
+                ->withStringBody(json_encode(['success' => false, 'message' => 'Período não encontrado.']));
+        }
         $success = $this->Periodos->delete($periodo);
-        $message = $success ? __('O período foi excluído com sucesso.') : __('Ocorreu um erro na tentativa de excluir. Por favor, tente novamente.');
-
-        if ($this->request->is('ajax') || $this->request->accepts('application/json')) {
-
-            $this->autoRender = false;
-            $this->response = $this->response
-                ->withType('application/json')
-                ->withStringBody(json_encode(['success' => $success,'message' => $message]));
-            return;
+        $message = $success ? __('O período foi excluído com sucesso.') : __('Não foi possível excluir o período.');
+        if ($json) {
+            return $this->response->withStatus($success ? 200 : 409)->withType('application/json')
+                ->withStringBody(json_encode(['success' => $success, 'message' => $message]));
         }
-
         if ($success) {
             $this->Flash->success($message);
         } else {
             $this->Flash->error($message);
         }
+
         return $this->redirect(['action' => 'index']);
     }
 }

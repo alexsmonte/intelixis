@@ -83,6 +83,7 @@ class ProfissionaisTable extends Table
             'foreignKey' => 'profissional_id',
             'targetForeignKey' => 'servico_id',
             'joinTable' => 'profissionais_servicos',
+            'through' => 'ProfissionaisServicos',
         ]);
     }
 

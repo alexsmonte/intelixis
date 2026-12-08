@@ -65,9 +65,7 @@ $this->BreadcrumbsPlus->add([['title' => 'Serviços', 'url' => ['controller' => 
                         'data-bs-placement' => 'top'
                     ]); ?>
                 </div>
-                <div class="col-md-3 mb-3" data-vue="duracao-picker">
-                    <!-- Componente de duração: converte para minutos antes de enviar -->
-                </div>
+                <?= $this->element('servicos/duracao', ['servico' => $servico]) ?>
 
             </div>
 

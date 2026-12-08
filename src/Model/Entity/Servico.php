@@ -42,6 +42,7 @@ class Servico extends Entity
         'descricao' => true,
         'duracao' => true,
         'ativar' => true,
+        'habilitar_programacao' => true,
         'created' => true,
         'modified' => true,
         'valor' => true,
