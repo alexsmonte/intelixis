@@ -44,13 +44,13 @@ $this->BreadcrumbsPlus->add([['title' => 'Convênios', 'url' => ['controller' =>
           <?= $this->Form->control('registro_ans', ['label' => 'Registro ANS', 'class' => 'form-control',]); ?>
         </div>
         <div class="col-md-3 mb-3">
-          <?= $this->Form->control('cnpj', ['label' => 'CNPJ', 'class' => 'form-control']); ?>
+          <?= $this->Form->control('cnpj', ['label' => 'CNPJ', 'class' => 'form-control', 'v-mask' => "'cnpj'",]); ?>
         </div>
         <div class="col-md-3 mb-3">
-          <?= $this->Form->control('telefone', ['label' => 'Telefone', 'class' => 'form-control',]); ?>
+          <?= $this->Form->control('telefone', ['label' => 'Telefone', 'class' => 'form-control','v-mask' => "'telefone'"]); ?>
         </div>
         <div class="col-md-3 mb-3">
-          <?= $this->Form->control('email', ['label' => 'Email', 'class' => 'form-control',]); ?>
+          <?= $this->Form->control('email', ['label' => 'Email', 'class' => 'form-control']); ?>
         </div>
         <div class="col-md-3 mb-3">
           <?= $this->Form->control('site', ['label' => 'Site', 'class' => 'form-control',]); ?>
@@ -115,3 +115,6 @@ $this->BreadcrumbsPlus->add([['title' => 'Convênios', 'url' => ['controller' =>
 <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
 <!-- Vue e componentes programacao.js -->
 <?= $this->Html->script('vue/programacao-semanal.js') ?>
+
+<!-- vue-masks -->
+<?= $this->Html->script('vue/vue-masks.js?v=' . filemtime(WWW_ROOT . 'js/vue/vue-masks.js')) ?>

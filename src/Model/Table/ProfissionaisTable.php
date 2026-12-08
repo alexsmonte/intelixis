@@ -78,6 +78,7 @@ class ProfissionaisTable extends Table
             'foreignKey' => 'profissional_id',
             'targetForeignKey' => 'convenio_id',
             'joinTable' => 'convenios_profissionais',
+            'through' => 'ConveniosProfissionais',
         ]);
         $this->belongsToMany('Servicos', [
             'foreignKey' => 'profissional_id',

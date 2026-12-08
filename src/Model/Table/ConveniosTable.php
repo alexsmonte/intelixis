@@ -65,14 +65,14 @@ class ConveniosTable extends Table
         ]);*/
         $this->hasMany('Periodos', [
             'foreignKey' => 'convenio_id',
-            'saveStrategy' => 'replace',
-            'dependent' => true,
-            'cascadeCallbacks' => true,
+            'saveStrategy' => 'append',
+            'dependent' => false,
         ]);
         $this->belongsToMany('Profissionais', [
             'foreignKey' => 'convenio_id',
             'targetForeignKey' => 'profissional_id',
             'joinTable' => 'convenios_profissionais',
+            'through' => 'ConveniosProfissionais',
         ]);
         $this->belongsToMany('Servicos', [
             'foreignKey' => 'convenio_id',
@@ -106,11 +106,10 @@ class ConveniosTable extends Table
 
         $validator
             ->scalar('cnpj')
-            ->maxLength('cnpj', 18)
             ->allowEmptyString('cnpj')
-            ->add('cnpj', 'length', [
-                'rule' => ['lengthBetween', 14, 18],
-                'message' => __('O documento deve conter exatamente 14 caracteres.')
+            ->add('cnpj', 'digitosVerificadores', [
+                'rule' => static fn ($value): bool => self::cnpjValido($value),
+                'message' => __('Informe um CNPJ válido.'),
             ]);
 
         $validator
@@ -132,6 +131,8 @@ class ConveniosTable extends Table
             ->boolean('ativar')
             ->notEmptyString('ativar');
 
+        $validator->boolean('habilitar_programacao')->notEmptyString('habilitar_programacao');
+
         return $validator;
     }
 
@@ -146,19 +147,123 @@ class ConveniosTable extends Table
     {
         $rules->add($rules->existsIn(['estabelecimento_id'], 'Estabelecimentos'), ['errorField' => 'estabelecimento_id']);
 
+        $rules->addUpdate(function ($entity): bool {
+            return $this->exists(['id' => $entity->id, 'estabelecimento_id' => $entity->estabelecimento_id]);
+        }, 'estabelecimentoImutavel', [
+            'errorField' => 'estabelecimento_id',
+            'message' => __('Não é possível transferir o convênio.'),
+        ]);
+
+        // Também protege entidades preenchidas diretamente, sem passar pelo Marshaller.
+        $rules->add(static function ($entity): bool {
+            if (!$entity->isNew() && !$entity->isDirty('nome')) {
+                return true;
+            }
+            $nome = $entity->get('nome');
+            return is_string($nome) && trim($nome) !== '' && mb_strlen($nome) <= 150;
+        }, 'nomePreenchido', [
+            'errorField' => 'nome',
+            'message' => __('Informe um nome válido para o convênio.'),
+        ]);
+
+        $rules->add(static function ($entity): bool {
+            if (!$entity->isNew() && !$entity->isDirty('cnpj')) {
+                return true;
+            }
+            $cnpj = $entity->get('cnpj');
+            return $cnpj === null || $cnpj === '' || self::cnpjValido($cnpj);
+        }, 'cnpjValido', [
+            'errorField' => 'cnpj',
+            'message' => __('Informe um CNPJ válido.'),
+        ]);
+
+        // A mesma expressão do índice PostgreSQL, inclusive para registros inativos.
+        $rules->add(function ($entity): bool {
+            if (!$entity->isNew() && !$entity->isDirty('nome') && !$entity->isDirty('estabelecimento_id')) {
+                return true;
+            }
+            $nome = $entity->get('nome');
+            if (!is_string($nome) || trim($nome) === '') {
+                return false;
+            }
+            $query = $this->find()->where(['Convenios.estabelecimento_id' => $entity->estabelecimento_id]);
+            $func = $query->func();
+            $coluna = $func->lower([$func->btrim(['Convenios.nome' => 'identifier'])]);
+            $valor = $func->lower([$func->btrim([$nome], ['string'])]);
+            $query->where($query->newExpr()->eq($coluna, $valor));
+            if (!$entity->isNew()) {
+                $query->where(['Convenios.id !=' => $entity->id]);
+            }
+            return $query->first() === null;
+        }, 'nomeUnicoNormalizado', [
+            'errorField' => 'nome',
+            'message' => __('Já existe um cadastro com este nome.'),
+        ]);
+
         return $rules;
     }
 
-    public function beforeMarshal(Event $event, \ArrayObject $data, \ArrayObject $options)
+    /** A FK do banco decide se há vínculo; não remover associações pelo ORM. */
+    public function excluirCadastro(\Cake\Datasource\EntityInterface $convenio): bool
     {
+        return (bool)$this->getConnection()->transactional(fn () => $this->deleteAll([
+            'id' => $convenio->id, 'estabelecimento_id' => $convenio->estabelecimento_id,
+        ]) === 1);
+    }
 
-        $caracterInvalido   =   [" ",".","-","/",")","(",","];
+    public function limparProgramacaoSemanalPropria(\Cake\Datasource\EntityInterface $convenio): int
+    {
+        return $this->Periodos->deleteAll([
+            'convenio_id' => $convenio->id,
+            'estabelecimento_id' => $convenio->estabelecimento_id,
+            'cadeia_id' => 1,
+            'profissional_id IS' => null,
+            'servico_id IS' => null,
+            'local_id IS' => null,
+        ]);
+    }
 
-        if(isset($data['cnpj']))
-            $data['cnpj']      =   str_replace($caracterInvalido, "", $data['cnpj']);
+    /** Módulo 11: ASCII menos 48, válido para CNPJ numérico e alfanumérico. */
+    private static function cnpjValido(mixed $value): bool
+    {
+        if (!is_string($value) || preg_match('/\A[A-Z0-9]{12}[0-9]{2}\z/', $value) !== 1) {
+            return false;
+        }
+        if (preg_match('/\A([0-9])\\1{13}\z/', $value) === 1) {
+            return false;
+        }
+        $base = substr($value, 0, 12);
+        foreach ([[5,4,3,2,9,8,7,6,5,4,3,2], [6,5,4,3,2,9,8,7,6,5,4,3,2]] as $pesos) {
+            $soma = 0;
+            foreach ($pesos as $i => $peso) {
+                $soma += (ord($base[$i]) - 48) * $peso;
+            }
+            $resto = $soma % 11;
+            $base .= (string)($resto < 2 ? 0 : 11 - $resto);
+        }
+        return $base === $value;
+    }
 
-        if(isset($data['telefone']))
-            $data['telefone']      =   preg_replace('/[\p{L}]/', '',str_replace($caracterInvalido, "", $data['telefone']));
+    public function beforeMarshal(Event $event, \ArrayObject $data, \ArrayObject $options): void
+    {
+        if (isset($data['nome']) && is_string($data['nome'])) {
+            $data['nome'] = trim($data['nome']);
+        }
+
+        if (isset($data['cnpj']) && is_string($data['cnpj'])) {
+            $cnpj = strtoupper(trim($data['cnpj']));
+            // Aceitar somente a máscara conhecida ou a forma sem máscara.
+            // Não remover caracteres arbitrários de uma entrada inválida.
+            if (preg_match('/\A[A-Z0-9]{2}\.[A-Z0-9]{3}\.[A-Z0-9]{3}\/[A-Z0-9]{4}-[0-9]{2}\z/', $cnpj) === 1) {
+                $cnpj = str_replace(['.', '/', '-'], '', $cnpj);
+            }
+            $data['cnpj'] = $cnpj;
+        }
+
+        if (isset($data['telefone']) && is_string($data['telefone'])) {
+            $caracterInvalido = [' ', '.', '-', '/', ')', '(', ','];
+            $data['telefone'] = preg_replace('/[\p{L}]/', '', str_replace($caracterInvalido, '', $data['telefone']));
+        }
     }
 
     public function findAtivar(SelectQuery $query)

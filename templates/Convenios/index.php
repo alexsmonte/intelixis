@@ -115,7 +115,7 @@ $this->BreadcrumbsPlus->add([['title' => 'Convênios']]);
                                         <ul class="dropdown-menu dropdown-menu-end"
                                             :aria-labelledby="'dropdownMenu-' + item.id">
                                             <li>
-                                                <a class="dropdown-item" :href="`${routes.visualizar}/${item.id}`">
+                                                <a class="dropdown-item" :href="`${routes.visualizar}/${item.id}`" data-convenio-visualizar>
                                                     <span class="iconify text-gray" data-icon="solar:eye-bold-duotone"
                                                         style="font-size:15px;"></span> Visualizar
                                                 </a>
@@ -167,3 +167,17 @@ $this->BreadcrumbsPlus->add([['title' => 'Convênios']]);
         }
     });
 </script>
+
+<div class="modal fade" id="convenioResumoModal" tabindex="-1" aria-labelledby="convenioResumoTitulo" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="convenioResumoTitulo">Visualizar convênio</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <div class="modal-body" aria-live="polite"></div>
+            <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fechar</button></div>
+        </div>
+    </div>
+</div>
+<?= $this->Html->script('vue/convenios-visualizar.js') ?>

@@ -1,4 +1,13 @@
 (function () {
+    // CNPJ: 12 caracteres alfanuméricos e 2 dígitos verificadores numéricos.
+    // Converte somente letras ASCII, sem transliterar caracteres inválidos.
+    const maiusculasAscii = str => str.replace(/[a-z]/g, letra => letra.toUpperCase());
+    const mascaraCnpj = () => ({
+        mask: 'XX.XXX.XXX/XXXX-00',
+        definitions: { X: /[A-Z0-9]/ },
+        prepare: maiusculasAscii
+    });
+
     // Registry de configurações do IMask (apenas tipos não-monetários)
     const maskRegistry = {
         'nome': {
@@ -7,19 +16,20 @@
         'cpf': {
             mask: '000.000.000-00'
         },
-        'cnpj': {
-            mask: '00.000.000/0000-00'
-        },
+        'cnpj': mascaraCnpj(),
         'documento': {
             mask: [
                 { mask: '000.000.000-00' },
-                { mask: '00.000.000/0000-00' }
+                mascaraCnpj()
             ],
-            dispatch: function (appended, dynamicMasked) {
-                const number = (dynamicMasked.value + appended).replace(/\D/g, '');
-                return number.length <= 11
-                    ? dynamicMasked.compiledMasks[0]
-                    : dynamicMasked.compiledMasks[1];
+            prepare: maiusculasAscii,
+            dispatch: function (appended, dynamicMasked, flags, tail) {
+                // Considera também o trecho à direita do cursor (IMask que o fornece).
+                const restante = tail == null ? '' : String(tail);
+                const documento = (dynamicMasked.value + appended + restante)
+                    .replace(/[^A-Za-z0-9]/g, '');
+                const cnpj = /[A-Za-z]/.test(documento) || documento.length > 11;
+                return dynamicMasked.compiledMasks[cnpj ? 1 : 0];
             }
         },
         'telefone': {

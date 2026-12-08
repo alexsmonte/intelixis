@@ -47,10 +47,10 @@ $this->BreadcrumbsPlus->add([['title' => 'Convênios', 'url' => ['controller' =>
                     <?= $this->Form->control('registro_ans', ['label' => 'Registro ANS', 'class' => 'form-control',]); ?>
                 </div>
                 <div class="col-md-3 mb-3">
-                    <?= $this->Form->control('cnpj', ['label' => 'CNPJ', 'class' => 'form-control',]); ?>
+                    <?= $this->Form->control('cnpj', ['label' => 'CNPJ', 'class' => 'form-control','v-mask' => "'cnpj'"]); ?>
                 </div>
                 <div class="col-md-3 mb-3">
-                    <?= $this->Form->control('telefone', ['label' => 'Telefone', 'class' => 'form-control',]); ?>
+                    <?= $this->Form->control('telefone', ['label' => 'Telefone', 'class' => 'form-control','v-mask' => "'telefone'"]); ?>
                 </div>
                 <div class="col-md-3 mb-3">
                     <?= $this->Form->control('email', ['label' => 'Email', 'class' => 'form-control',]); ?>
@@ -85,9 +85,9 @@ $this->BreadcrumbsPlus->add([['title' => 'Convênios', 'url' => ['controller' =>
                 </div>
 
                 <!-- Programação semanal Vue -->
-                <div data-vue="programacao-semanal"
+                <div data-vue="programacao-semanal" data-desabilitar-url="<?= h($this->Url->build(['controller' => 'Convenios', 'action' => 'desabilitarProgramacao', $convenio->id])) ?>"
                                  data-habilitar-inicial="<?= $convenio->habilitar_programacao ? 'true' : 'false' ?>"
-                                 data-programacao-inicial='<?= json_encode($semanal ?? []) ?>'
+                                 data-programacao-inicial='<?= h(json_encode($semanal ?? [])) ?>'
 								
                                  data-token="<?= h($this->request->getAttribute('csrfToken')) ?>"
                                  data-base-url="<?= $this->Url->build(['controller'=>'Periodos', 'action' =>'delete'], ['fullBase' => true]) ?>">
@@ -103,7 +103,7 @@ $this->BreadcrumbsPlus->add([['title' => 'Convênios', 'url' => ['controller' =>
                                 </div>
 
                                 <div data-vue="dias-indisponiveis"
-                                        data-periodos-iniciais='<?= json_encode($indisponiveis ?? []) ?>'
+                                        data-periodos-iniciais='<?= h(json_encode($indisponiveis ?? [])) ?>'
                                          data-token="<?= h($this->request->getAttribute('csrfToken')) ?>"
                                          data-base-url="<?= $this->Url->build(['controller'=>'Periodos', 'action' =>'delete'], ['fullBase' => false]) ?>"
                                 >
@@ -130,3 +130,4 @@ $this->BreadcrumbsPlus->add([['title' => 'Convênios', 'url' => ['controller' =>
 <?= $this->Html->script('vue/programacao-semanal.js') ?>
 <?= $this->Html->script('vue/programacao-personalizada.js') ?>
 <?= $this->Html->script('vue/programacao-indisponivel.js') ?>
+<?= $this->Html->script('vue/vue-masks.js?v=' . filemtime(WWW_ROOT . 'js/vue/vue-masks.js')) ?>
