@@ -45,9 +45,9 @@ $this->BreadcrumbsPlus->add([['title' => 'Fornecedores', 'url' => ['controller' 
                     </div>
                 </div>
                 <div class="col-md-6 mb-3">
-                    <?= $this->Form->control('nome', ['label' => 'Razão Social', 'class' => 'form-control', 'v-mask' => "'nome'", 'minlength' => '3']); ?>
+                    <?= $this->Form->control('nome', ['label' => 'Nome ou Razão Social', 'class' => 'form-control', 'v-mask' => "'nome'", 'minlength' => '3']); ?>
                 </div>
-                <div class="col-md-6 mb-3">
+                <div class="col-md-3 mb-3">
                     <?= $this->Form->control('documento', ['label' => 'CPF/CNPJ', 'class' => 'form-control', 'v-mask' => "'documento'", 'maxlength' => 18]); ?>
                 </div>
                 <div class="col-md-3 mb-3">

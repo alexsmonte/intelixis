@@ -1,5 +1,5 @@
 <?php
-$this->BreadcrumbsPlus->add([['title' => 'Profissionais']]);
+$this->BreadcrumbsPlus->add([['title' => 'Fornecedores']]);
 ?>
 <script src="https://cdn.jsdelivr.net/npm/@iconify/iconify@3/dist/iconify.min.js"></script>
 <?= $this->element('barra-titulo', ['title' => $title]); ?>
