@@ -38,6 +38,13 @@
         'celular': {
             mask: '(00) 00000-0000'
         },
+        // Aceita DDD + telefone fixo (10 digitos) ou celular (11 digitos).
+        'telefone_celular': {
+            mask: [
+                { mask: '(00) 0000-0000' },
+                { mask: '(00) 00000-0000' }
+            ]
+        },
         'cep': {
             mask: '00000-000'
         },

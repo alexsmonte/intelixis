@@ -48,7 +48,13 @@
                         if (Number.isSafeInteger(clienteId) && clienteId > 0
                             && typeof cliente?.nome === 'string' && cliente.nome.trim()) {
                             document.dispatchEvent(new CustomEvent('intelixis:cliente-criado', {
-                                detail: { id: clienteId, nome: cliente.nome.trim() }
+                                detail: {
+                                    id: clienteId,
+                                    nome: cliente.nome.trim(),
+                                    nome_exibicao: typeof cliente.nome_exibicao === 'string'
+                                        ? cliente.nome_exibicao.trim()
+                                        : cliente.nome.trim()
+                                }
                             }));
                         }
                         Swal.fire({ icon: "success", title: "Sucesso", text: result.message });

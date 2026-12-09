@@ -54,7 +54,8 @@ $conveniosStr = json_encode($conveniosOpcoes);
 document.addEventListener('intelixis:cliente-criado', function (event) {
     const cliente = event.detail || {};
     const id = Number(cliente.id);
-    const nome = typeof cliente.nome === 'string' ? cliente.nome.trim() : '';
+    const nomeExibicao = typeof cliente.nome_exibicao === 'string' ? cliente.nome_exibicao.trim() : '';
+    const nome = nomeExibicao || (typeof cliente.nome === 'string' ? cliente.nome.trim() : '');
     if (!Number.isSafeInteger(id) || id < 1 || !nome) return;
 
     const idCampo = document.querySelector('#frmAgendarConsulta input[name="cliente_id"]');

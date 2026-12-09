@@ -6,7 +6,7 @@ use App\Controller\Traits\SearchableTrait;
 use Cake\Http\Exception\NotFoundException;
 use Cake\Http\Exception\BadRequestException;
 use Cake\Http\Exception\ForbiddenException;
-use Cake\I18n\FrozenDate;
+use Cake\I18n\Date;
 /**
  * Clientes Controller
  *
@@ -25,26 +25,9 @@ class ClientesController extends AppController
         if ($estabelecimentoIdAtual <= 0) {
             throw new \Cake\Http\Exception\ForbiddenException('Selecione um estabelecimento.');
         }
-        $query = $this->Clientes->find()
-            ->where(['estabelecimento_id' => $this->getRequest()->getSession()->read('Auth.Estabelecimento.id')])
-            ->contain(['Estabelecimentos']);
-
-        // pega o parâmetro do GET
-        $estabelecimentoId = $this->request->getQuery('estabelecimento_id');
-        if (!empty($estabelecimentoId)) {
-            $query->where(['Clientes.estabelecimento_id' => $estabelecimentoId]);
-        }
-
-        $clientes = $this->paginate($query);
-
-        // lista de estabelecimentos para o select
-        $estabelecimentos = $this->Clientes->Estabelecimentos
-            ->find('list', ['keyField' => 'id', 'valueField' => 'nome_fantasia'])
-            ->where(['Estabelecimentos.id' => $estabelecimentoIdAtual])
-            ->order(['nome_fantasia' => 'ASC'])
-            ->all();
-        $title = 'Lista de Clientes'; // defina o título
-        $this->set(compact('clientes', 'estabelecimentos', 'estabelecimentoId', 'title'));
+        // A listagem é carregada exclusivamente pelo endpoint search via Vue.
+        $title = 'Lista de Clientes';
+        $this->set(compact('title'));
     }
 
 
@@ -53,23 +36,36 @@ class ClientesController extends AppController
      *
      * @param string|null $id Cliente id.
      * @return \Cake\Http\Response|null|void Renders view
-     * @throws \Cake\Datasource\Exception\RecordNotFoundException When record not found.
      */
     public function visualizar($id = null)
     {
+        $this->request->allowMethod(['get']);
         $estabelecimentoId = (int)$this->request->getSession()->read('Auth.Estabelecimento.id');
         if ($estabelecimentoId <= 0) {
             throw new \Cake\Http\Exception\ForbiddenException('Selecione um estabelecimento.');
         }
         $cliente = $this->Clientes->find()
             ->where(['Clientes.id' => $id, 'Clientes.estabelecimento_id' => $estabelecimentoId])
-            ->contain(['Estabelecimentos'])
-            ->firstOrFail();
-        $this->set(compact('cliente'));
+            ->contain([
+                'Estabelecimentos',
+                'ClientesConvenios.Convenios' => static function ($query) use ($estabelecimentoId) {
+                    return $query->where(['Convenios.estabelecimento_id' => $estabelecimentoId]);
+                },
+            ])
+            ->first();
+        if ($cliente === null) {
+            // Não renderizar uma página de exceção com dados de diagnóstico.
+            return $this->response->withStatus(404)->withType('text/plain')
+                ->withHeader('Cache-Control', 'private, no-store')
+                ->withStringBody('Paciente não encontrado.');
+        }
+        $this->response = $this->response->withHeader('Cache-Control', 'private, no-store');
+        $title = 'Visualizar Paciente';
+        $this->set(compact('cliente', 'title'));
 
         if ($this->request->is('ajax')) {
             $this->viewBuilder()->disableAutoLayout();
-            $this->render('visualizar_modal'); // view com HTML puro
+            return $this->render('visualizar_modal');
         }
     }
 
@@ -82,14 +78,15 @@ class ClientesController extends AppController
     public function novo()
     {
         $cliente = $this->Clientes->newEmptyEntity();
+        $conveniosIniciais = [];
         if ($this->request->is('post')) {
             $data = $this->request->getData();
 
-            if (!empty($data['data_nascimento'])) {
-                $data['data_nascimento'] = new FrozenDate($data['data_nascimento']);
+            if (array_key_exists('data_nascimento', $data)) {
+                $data['data_nascimento'] = $this->normalizarDataNascimento($data['data_nascimento']);
             }
             $data['clientes_convenios'] = $this->normalizarConveniosCliente($data['clientes_convenios'] ?? [], []);
-            unset($data['estabelecimento_id'], $data['estabelecimento'], $data['id']);
+            unset($data['estabelecimento_id'], $data['estabelecimento'], $data['id'], $data['created'], $data['modified']);
 
             $foto = $this->prepararFotoCliente($data['foto_base64'] ?? null);
             unset($data['foto'], $data['foto_base64'], $data['foto_remover']);
@@ -111,7 +108,24 @@ class ClientesController extends AppController
                 $this->Flash->success(__('Cliente cadastrado com sucesso.'));
                 return $this->redirect(['action' => 'index']);
             }
-            $this->Flash->error(__('O cliente não pôde ser salvo, verifique os campos destacados e tente novamente.'));
+            $mensagem = $this->mensagemErroCarteira($cliente)
+                ?? __('O cliente não pôde ser salvo, verifique os campos destacados e tente novamente.');
+            if ($this->request->is('ajax')) {
+                return $this->response
+                    ->withStatus(422)
+                    ->withType('application/json')
+                    ->withStringBody(json_encode([
+                        'success' => false,
+                        'message' => $mensagem,
+                        'errors' => $cliente->getErrors(),
+                    ], JSON_THROW_ON_ERROR));
+            }
+            $this->Flash->error($mensagem);
+            // Reexibe somente os campos permitidos pelo normalizador, sem IDs de vínculos.
+            // Entradas não escalares não devem ser repassadas aos controles Vue.
+            foreach ($data['clientes_convenios'] as $linha) {
+                $conveniosIniciais[] = array_filter($linha, static fn ($valor): bool => is_scalar($valor) || $valor === null);
+            }
         }
 
         $estabelecimentos = $this->Clientes->Estabelecimentos->find('list', limit: 200)
@@ -125,7 +139,7 @@ class ClientesController extends AppController
             ->orderBy(['Convenios.nome' => 'ASC'])
             ->all();
         $title = 'Cadastrar Cliente';
-        $this->set(compact('cliente', 'estabelecimentos', 'convenios', 'title'));
+        $this->set(compact('cliente', 'estabelecimentos', 'convenios', 'title', 'conveniosIniciais'));
     }
 
 
@@ -146,17 +160,39 @@ class ClientesController extends AppController
             ->contain(['ClientesConvenios.Convenios'])
             ->firstOrFail();
 
+        // Captura os dados históricos antes de o marshaller modificar a entity.
+        $conveniosIniciais = [];
+        foreach ($cliente->clientes_convenios ?? [] as $cc) {
+            $conveniosIniciais[$cc->id] = [
+                'id' => $cc->id,
+                'convenio_id' => $cc->convenio_id,
+                'convenio_nome' => $cc->convenio->nome ?? '',
+                'numero_carteirinha' => $cc->numero_carteirinha,
+                'nome_titular' => $cc->nome_titular,
+                'cpf_titular' => $cc->cpf_titular,
+                'is_titular' => $cc->is_titular ? 1 : 0,
+                'grau_dependencia' => $cc->grau_dependencia,
+                'plano' => $cc->plano,
+                'data_inicio' => $cc->data_inicio ? $cc->data_inicio->format('Y-m-d') : '',
+                'data_validade' => $cc->data_validade ? $cc->data_validade->format('Y-m-d') : '',
+                'acomodacao' => $cc->acomodacao,
+                'abrangencia' => $cc->abrangencia,
+                'status' => $cc->status,
+                'observacoes' => $cc->observacoes,
+            ];
+        }
+
         if ($this->request->is(['patch', 'post', 'put'])) {
             $data = $this->request->getData();
 
-            if (!empty($data['data_nascimento'])) {
-                $data['data_nascimento'] = new FrozenDate($data['data_nascimento']);
+            if (array_key_exists('data_nascimento', $data)) {
+                $data['data_nascimento'] = $this->normalizarDataNascimento($data['data_nascimento']);
             }
             $data['clientes_convenios'] = $this->normalizarConveniosCliente(
                 $data['clientes_convenios'] ?? [],
                 $cliente->clientes_convenios ?? []
             );
-            unset($data['estabelecimento_id'], $data['estabelecimento'], $data['id']);
+            unset($data['estabelecimento_id'], $data['estabelecimento'], $data['id'], $data['created'], $data['modified']);
 
             $foto = $this->prepararFotoCliente($data['foto_base64'] ?? null);
             $remover = in_array($data['foto_remover'] ?? null, ['1', 1, true], true);
@@ -170,7 +206,20 @@ class ClientesController extends AppController
                 $this->Flash->success(__('Cliente atualizado com sucesso.'));
                 return $this->redirect(['action' => 'index']);
             }
-            $this->Flash->error(__('O cliente não pôde ser atualizado, verifique os campos destacados e tente novamente.'));
+            $this->Flash->error($this->mensagemErroCarteira($cliente)
+                ?? __('O cliente não pôde ser atualizado, verifique os campos destacados e tente novamente.'));
+
+            // Os IDs e status já foram verificados pelo normalizador. Os valores
+            // inválidos de novas carteiras são mantidos apenas para reexibição.
+            $novas = [];
+            foreach ($data['clientes_convenios'] as $linha) {
+                if (isset($linha['id'])) {
+                    $conveniosIniciais[$linha['id']]['status'] = $linha['status'];
+                } else {
+                    $novas[] = array_filter($linha, static fn ($valor): bool => is_scalar($valor) || $valor === null);
+                }
+            }
+            $conveniosIniciais = array_merge(array_values($conveniosIniciais), $novas);
         }
 
         $estabelecimentos = $this->Clientes->Estabelecimentos->find('list', limit: 200)
@@ -184,7 +233,49 @@ class ClientesController extends AppController
             ->orderBy(['Convenios.nome' => 'ASC'])
             ->all();
         $title = 'Editar Cliente';
-        $this->set(compact('cliente', 'estabelecimentos', 'convenios', 'title'));
+        $conveniosIniciais = array_values($conveniosIniciais);
+        $this->set(compact('cliente', 'estabelecimentos', 'convenios', 'title', 'conveniosIniciais'));
+    }
+
+    /** As carteiras são editadas em um componente Vue; apresentar o erro também no Flash. */
+    private function mensagemErroCarteira(\App\Model\Entity\Cliente $cliente): ?string
+    {
+        $erros = $cliente->getErrors()['clientes_convenios'] ?? [];
+        $mensagem = null;
+        array_walk_recursive($erros, static function ($erro) use (&$mensagem): void {
+            if ($mensagem === null && is_string($erro) && $erro !== '') {
+                $mensagem = $erro;
+            }
+        });
+        return $mensagem;
+    }
+
+    /** Aceita apenas datas de calendário, no formato ISO ou brasileiro. */
+    private function normalizarDataNascimento(mixed $valor): ?Date
+    {
+        if ($valor === null || $valor === '') {
+            return null;
+        }
+        if (!is_string($valor)) {
+            throw new BadRequestException('Informe uma data de nascimento válida.');
+        }
+
+        $valor = trim($valor);
+        if ($valor === '') {
+            return null;
+        }
+        if (preg_match('/\A([0-9]{4})-([0-9]{2})-([0-9]{2})\z/', $valor, $partes)) {
+            [, $ano, $mes, $dia] = $partes;
+        } elseif (preg_match('/\A([0-9]{2})\/([0-9]{2})\/([0-9]{4})\z/', $valor, $partes)) {
+            [, $dia, $mes, $ano] = $partes;
+        } else {
+            throw new BadRequestException('Informe uma data de nascimento válida.');
+        }
+        if (!checkdate((int)$mes, (int)$dia, (int)$ano)) {
+            throw new BadRequestException('Informe uma data de nascimento válida.');
+        }
+
+        return new Date(sprintf('%04d-%02d-%02d', (int)$ano, (int)$mes, (int)$dia));
     }
 
     /**
@@ -371,6 +462,28 @@ class ClientesController extends AppController
      */
     private function salvarClienteComFoto(\App\Model\Entity\Cliente $cliente, ?string $jpeg, bool $remover): bool
     {
+        try {
+            return $this->persistirClienteComFoto($cliente, $jpeg, $remover);
+        } catch (\Throwable $erro) {
+            // A UNIQUE protege também a corrida entre a verificação do ORM e o INSERT/UPDATE.
+            for ($e = $erro; $e !== null; $e = $e->getPrevious()) {
+                $estado = (string)$e->getCode() === '23505'
+                    || ($e instanceof \PDOException && ($e->errorInfo[0] ?? null) === '23505');
+                if ($estado && str_contains($e->getMessage(), 'uq_clientes_estabelecimento_documento')) {
+                    $cliente->setError('documento', ['unique' => __('Já existe um cadastro com este documento.')]);
+                    return false;
+                }
+                if ($estado && str_contains($e->getMessage(), 'uk_cc_cliente_conv_carteirinha')) {
+                    $cliente->setError('clientes_convenios', ['unique' => __('Já existe uma carteirinha com este número para o convênio.')]);
+                    return false;
+                }
+            }
+            throw $erro;
+        }
+    }
+
+    private function persistirClienteComFoto(\App\Model\Entity\Cliente $cliente, ?string $jpeg, bool $remover): bool
+    {
         if ($jpeg === null && !$remover) {
             return (bool)$this->Clientes->save($cliente, ['associated' => ['ClientesConvenios']]);
         }
@@ -473,40 +586,168 @@ class ClientesController extends AppController
         $cliente = $this->Clientes->find()
             ->where(['Clientes.id' => $id, 'Clientes.estabelecimento_id' => $estabelecimentoId])
             ->firstOrFail();
-        if ($this->Clientes->delete($cliente)) {
-            $this->Flash->success(__('O cliente foi excluído com sucesso.'));
-        } else {
-            $this->Flash->error(__('Houe um erro ao tentar excluir o cliente. Por favor, tente novamente.'));
+        $limpezaPendente = false;
+        try {
+            $excluido = $this->excluirCadastroComFoto($cliente, $limpezaPendente);
+        } catch (\Throwable $erro) {
+            if (!$this->violacaoFkExclusao($erro)) {
+                throw $erro;
+            }
+            $mensagem = __('Este paciente possui vínculos e não pode ser excluído.');
+            if ($this->request->is('ajax')) {
+                return $this->respostaExclusao(false, $mensagem, 409);
+            }
+            $this->Flash->error($mensagem);
+            return $this->redirect(['action' => 'index']);
         }
 
+        if (!$excluido) {
+            throw new NotFoundException();
+        }
+        $mensagem = $limpezaPendente
+            ? __('O cliente foi excluído, mas a limpeza da fotografia precisa de revisão.')
+            : __('O cliente foi excluído com sucesso.');
+        if ($this->request->is('ajax')) {
+            return $this->respostaExclusao(true, $mensagem, 200);
+        }
+        $this->Flash->success($mensagem);
         return $this->redirect(['action' => 'index']);
+    }
+
+    /** Coordena a exclusão do cadastro e do avatar, sem apagar outros arquivos. */
+    private function excluirCadastroComFoto(\App\Model\Entity\Cliente $cliente, bool &$limpezaPendente): bool
+    {
+        $db = $this->Clientes->getConnection();
+        $path = $backup = null;
+        $movido = false;
+        $limpezaPendente = false;
+        try {
+            $resultado = $db->transactional(function () use ($cliente, &$path, &$backup, &$movido): bool {
+                // O DELETE bloqueia a linha e o PostgreSQL verifica os vínculos antes de tocar no disco.
+                if (!$this->Clientes->excluirCadastro($cliente)) {
+                    return false;
+                }
+                $dir = $this->diretorioFotoCliente($cliente->id);
+                $path = $dir . DS . 'avatar.jpg';
+                $base = dirname($dir, 3);
+                // Nunca seguir links em storage/clientes/{id}/imagens ou no próprio avatar.
+                foreach ([$base, dirname($dir, 2), dirname($dir), $dir] as $parte) {
+                    clearstatcache(true, $parte);
+                    if (is_link($parte) || (file_exists($parte) && !is_dir($parte))) {
+                        throw new \RuntimeException('Caminho da fotografia inválido.');
+                    }
+                    if (!file_exists($parte)) {
+                        return true;
+                    }
+                    if (!is_executable($parte)) {
+                        throw new \RuntimeException('Não foi possível acessar o diretório da fotografia.');
+                    }
+                }
+                clearstatcache(true, $path);
+                if (is_link($path) || (file_exists($path) && !is_file($path))) {
+                    throw new \RuntimeException('Caminho da fotografia inválido.');
+                }
+                if (!file_exists($path)) {
+                    return true;
+                }
+                // A flag foto não é usada: um avatar residual também deve ser removido.
+                $backup = $this->arquivoTemporarioFoto($dir);
+                if (!@rename($path, $backup)) {
+                    throw new \RuntimeException('Não foi possível remover a fotografia.');
+                }
+                $movido = true;
+                return true;
+            });
+            if ($resultado === false && $movido) {
+                throw new \RuntimeException('Transação de exclusão rejeitada.');
+            }
+        } catch (\Throwable $erro) {
+            if ($movido) {
+                if (!@rename($backup, $path)) {
+                    // Preserva a cópia para recuperação manual, sem expor o caminho na resposta.
+                    \Cake\Log\Log::error('Falha ao restaurar fotografia após exclusão do cliente ID ' . $cliente->id);
+                }
+            } elseif ($backup !== null && !@unlink($backup)) {
+                \Cake\Log\Log::error('Falha ao limpar arquivo temporário de fotografia do cliente ID ' . $cliente->id);
+            }
+            throw $erro;
+        }
+        // Só descarta a cópia depois de a transação de exclusão ser confirmada.
+        if ($movido && !@unlink($backup)) {
+            $limpezaPendente = true;
+            \Cake\Log\Log::error('Limpeza de fotografia pendente após exclusão do cliente ID ' . $cliente->id);
+        }
+        return (bool)$resultado;
+    }
+
+    private function violacaoFkExclusao(\Throwable $erro): bool
+    {
+        for ($e = $erro; $e !== null; $e = $e->getPrevious()) {
+            if ((string)$e->getCode() === '23503'
+                || ($e instanceof \PDOException && ($e->errorInfo[0] ?? null) === '23503')) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private function respostaExclusao(bool $sucesso, string $mensagem, int $status): \Cake\Http\Response
+    {
+        return $this->response
+            ->withStatus($status)
+            ->withType('application/json')
+            ->withStringBody(json_encode([
+                'success' => $sucesso,
+                'message' => $mensagem,
+            ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
     }
 
     use SearchableTrait;
 
     public function search()
     {
-        if (!(int)$this->request->getSession()->read('Auth.Estabelecimento.id')) {
-            throw new \Cake\Http\Exception\ForbiddenException('Selecione um estabelecimento.');
+        $this->request->allowMethod(['get']);
+        $estabelecimentoId = (int)$this->request->getSession()->read('Auth.Estabelecimento.id');
+        if ($estabelecimentoId <= 0) {
+            throw new ForbiddenException('Selecione um estabelecimento.');
         }
-        // O trait aplica o value fixo do estabelecimento independentemente da query string.
-        $allowedFilters = [
-            'estabelecimento_id' => ['field' => 'Clientes.estabelecimento_id', 'value' => $this->getRequest()->getSession()->read('Auth.Estabelecimento.id')],
-            'q' => [
-                'operator' => 'MULTI_LIKE',
-                'fields' => [
-                    'Clientes.nome',
-                    'Clientes.documento',
-                    'Clientes.email'
-                ]
-            ],
-            'nome' => ['field' => 'Clientes.nome', 'operator' => 'LIKE'],
-            'documento' => ['field' => 'Clientes.documento', 'operator' => 'LIKE'],
-            'email' => ['field' => 'Clientes.email', 'operator' => 'LIKE'],
 
-        ];
-        return $this->doAdvancedSearch($this->Clientes, $allowedFilters, ['Clientes.nome' => 'ASC'], ['Estabelecimentos']);
+        $filtros = [];
+        foreach (['q', 'nome', 'documento', 'email', 'sort', 'direction', 'page', 'limit'] as $campo) {
+            $valor = $this->request->getQuery($campo);
+            if ($valor !== null && !is_scalar($valor)) {
+                return $this->response->withStatus(400)->withType('application/json')
+                    ->withStringBody(json_encode(['error' => 'Filtro inválido.'], JSON_THROW_ON_ERROR));
+            }
+            if ($valor !== null) {
+                $filtros[$campo] = (string)$valor;
+            }
+        }
 
+        $query = $this->Clientes->find('listagem', estabelecimentoId: $estabelecimentoId, filtros: $filtros);
+        $total = $query->count();
+        $page = max(1, (int)($filtros['page'] ?? 1));
+        $limit = max(1, min(100, (int)($filtros['limit'] ?? 50)));
+        $pageCount = max(1, (int)ceil($total / $limit));
+        $results = [];
+        if ($total > 0 && $page <= $pageCount) {
+            // Preservar a associação já presente no contrato JSON.
+            $results = $query->contain(['Estabelecimentos'])
+                ->limit($limit)->offset(($page - 1) * $limit)->all()->toArray();
+        }
+
+        return $this->response->withType('application/json')
+            ->withHeader('Cache-Control', 'private, no-store')
+            ->withStringBody(json_encode([
+                'data' => $results,
+                'paginator' => [
+                    'page' => $page,
+                    'limit' => $limit,
+                    'count' => count($results),
+                    'total' => $total,
+                    'pageCount' => $pageCount,
+                ],
+            ], JSON_THROW_ON_ERROR));
     }
 
 
@@ -529,11 +770,12 @@ class ClientesController extends AppController
 
         $termo = trim($termo);
         $clientes = $this->Clientes->find()
-            ->select(['Clientes.id', 'Clientes.nome'])
+            ->select(['Clientes.id', 'Clientes.nome', 'Clientes.nome_social'])
             ->where([
                 'Clientes.estabelecimento_id' => $estabelecimentoId,
                 'OR' => [
                     'Clientes.nome LIKE' => "%{$termo}%",
+                    'Clientes.nome_social LIKE' => "%{$termo}%",
                     'Clientes.documento LIKE' => "%{$termo}%",
                     'Clientes.email LIKE' => "%{$termo}%",
                     'Clientes.telefone LIKE' => "%{$termo}%",
@@ -548,7 +790,7 @@ class ClientesController extends AppController
         foreach ($clientes as $cliente) {
             $resultado[] = [
                 'id' => $cliente->id,
-                'label' => trim((string)$cliente->nome),
+                'label' => $cliente->nome_exibicao,
                 'aniversario' => false,
             ];
         }

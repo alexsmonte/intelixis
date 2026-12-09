@@ -106,9 +106,9 @@ class FotografiasSegurancaTest extends TestCase
     private function preparar(bool $login = true): void
     {
         $this->banco()->execute("INSERT INTO clientes (id, estabelecimento_id, nome, documento, sexo, foto) VALUES
-            (97101, 9111, 'Paciente Ficticio Um', '00000097101', 'I', false),
-            (97102, 9111, 'Paciente Ficticio Dois', '00000097102', 'I', false),
-            (97103, 9121, 'Paciente Ficticio Tres', '00000097103', 'I', false)");
+            (97101, 9111, 'Paciente Ficticio Um', '00009710140', 'I', false),
+            (97102, 9111, 'Paciente Ficticio Dois', '00009710221', 'I', false),
+            (97103, 9121, 'Paciente Ficticio Tres', '00009710302', 'I', false)");
         if ($login) {
             $this->enableCsrfToken();
             $this->post('/usuarios/login?redirect=%2Fdashboard', [
@@ -152,7 +152,7 @@ class FotografiasSegurancaTest extends TestCase
     private function dadosEdicao(array $extra = []): array
     {
         return array_replace([
-            'nome' => 'Paciente Ficticio Um', 'documento' => '00000097101',
+            'nome' => 'Paciente Ficticio Um', 'documento' => '00009710140',
             'sexo' => 'I', 'data_nascimento' => '',
         ], $extra);
     }
@@ -188,11 +188,11 @@ class FotografiasSegurancaTest extends TestCase
         $this->preparar();
         $this->enableCsrfToken();
         $this->post('/clientes/novo', [
-            'nome' => 'Paciente Ficticio Novo', 'documento' => '00000097500',
+            'nome' => 'Paciente Ficticio Novo', 'documento' => '00009750010',
             'sexo' => 'I', 'data_nascimento' => '', 'foto_base64' => $this->payload(),
         ]);
         $this->assertResponseCode(302);
-        $row = $this->banco()->execute("SELECT id, foto FROM clientes WHERE documento = '00000097500'")->fetch('assoc');
+        $row = $this->banco()->execute("SELECT id, foto FROM clientes WHERE documento = '00009750010'")->fetch('assoc');
         $this->assertIsArray($row);
         $this->assertTrue((bool)$row['foto']);
         $path = $this->caminho((int)$row['id']);
@@ -313,5 +313,168 @@ class FotografiasSegurancaTest extends TestCase
         $this->colocarFoto();
         $this->get('/clientes/foto/97101');
         $this->assertNotSame(200, $this->_response->getStatusCode());
+    }
+
+    private function excluirPaciente(int $id = 97101, bool $ajax = true): void
+    {
+        if ($ajax) {
+            $this->configRequest(['headers' => [
+                'X-Requested-With' => 'XMLHttpRequest', 'Accept' => 'application/json',
+            ]]);
+        }
+        $this->enableCsrfToken();
+        $this->post('/clientes/delete/' . $id);
+    }
+
+    private function assertPacienteExcluido(int $id = 97101): void
+    {
+        $registro = $this->banco()->execute('SELECT id FROM clientes WHERE id = :id',
+            ['id' => $id], ['id' => 'integer'])->fetch('assoc');
+        $this->assertFalse($registro);
+    }
+
+    public static function modosExclusaoFoto(): array
+    {
+        return ['convencional' => [false, 302], 'ajax' => [true, 200]];
+    }
+
+    #[Group('hom005')]
+    #[Group('hom005f')]
+    #[DataProvider('modosExclusaoFoto')]
+    public function testF01ExclusaoPermitidaRemoveSomenteAvatar(bool $ajax, int $status): void
+    {
+        $this->preparar();
+        $this->colocarFoto();
+        $outro = $this->colocarFoto(97102, 210);
+        $externo = $this->colocarFoto(97103, 230);
+        $sentinela = dirname($this->caminho()) . '/sentinela.txt';
+        file_put_contents($sentinela, 'arquivo ficticio nao relacionado');
+
+        $this->excluirPaciente(97101, $ajax);
+        $this->assertResponseCode($status);
+        $this->assertPacienteExcluido();
+        $this->assertFileDoesNotExist($this->caminho());
+        $this->assertSame('arquivo ficticio nao relacionado', file_get_contents($sentinela));
+        $this->assertSame($outro, file_get_contents($this->caminho(97102)));
+        $this->assertSame($externo, file_get_contents($this->caminho(97103)));
+        $this->assertTrue((bool)$this->estado(97102)['foto']);
+        $this->assertTrue((bool)$this->estado(97103)['foto']);
+    }
+
+    public static function vinculosExclusaoFoto(): array
+    {
+        return ['consulta' => ['consultas'], 'carteira' => ['clientes_convenios']];
+    }
+
+    #[Group('hom005')]
+    #[Group('hom005f')]
+    #[DataProvider('vinculosExclusaoFoto')]
+    public function testF02ExclusaoBloqueadaPreservaFoto(string $tabela): void
+    {
+        $this->preparar();
+        $original = $this->colocarFoto();
+        $antes = $this->estado();
+        $db = $this->banco();
+        $db->enableSavePoints(true);
+        if ($tabela === 'consultas') {
+            $db->execute('INSERT INTO consultas (id, estabelecimento_id, cliente_id) OVERRIDING SYSTEM VALUE VALUES (97111, 9111, 97101)');
+        } else {
+            $db->execute("INSERT INTO convenios (id, estabelecimento_id, nome, ativar)
+                VALUES (97111, 9111, 'Convenio Ficticio Foto', true)");
+            $db->execute("INSERT INTO clientes_convenios (id, cliente_id, convenio_id, numero_carteirinha, nome_titular, cpf_titular, status)
+                VALUES (97111, 97101, 97111, 'HOM005-F-001', 'Titular Ficticio', '00009710140', 'ATIVO')");
+        }
+        $vinculo = $db->execute('SELECT * FROM ' . $tabela . ' WHERE id = 97111')->fetch('assoc');
+        $this->assertIsArray($vinculo);
+        $this->excluirPaciente();
+        $this->assertResponseCode(409);
+        $this->assertSame($antes, $this->estado());
+        $this->assertFileExists($this->caminho());
+        $this->assertSame($original, file_get_contents($this->caminho()));
+        $this->assertSame($vinculo, $db->execute('SELECT * FROM ' . $tabela . ' WHERE id = 97111')->fetch('assoc'));
+    }
+
+    #[Group('hom005')]
+    #[Group('hom005f')]
+    public function testF03ExclusaoExternaPreservaFoto(): void
+    {
+        $this->preparar();
+        $original = $this->colocarFoto(97103);
+        $antes = $this->estado(97103);
+        $this->excluirPaciente(97103);
+        $this->assertResponseCode(404);
+        $this->assertSame($antes, $this->estado(97103));
+        $this->assertSame($original, file_get_contents($this->caminho(97103)));
+    }
+
+    #[Group('hom005')]
+    #[Group('hom005f')]
+    public function testF04ExclusaoComFotoAusenteContinuaPermitida(): void
+    {
+        $this->preparar();
+        $this->colocarFoto();
+        $this->assertTrue(unlink($this->caminho()));
+        $this->excluirPaciente();
+        $this->assertResponseCode(200);
+        $this->assertPacienteExcluido();
+        $this->assertFileDoesNotExist($this->caminho());
+    }
+
+    #[Group('hom005')]
+    #[Group('hom005f')]
+    public function testF05ExclusaoRemoveAvatarResidualComFlagFalsa(): void
+    {
+        $this->preparar();
+        $this->colocarFoto();
+        $this->banco()->execute('UPDATE clientes SET foto = false WHERE id = 97101');
+        $this->assertFalse((bool)$this->estado()['foto']);
+        $this->excluirPaciente();
+        $this->assertResponseCode(200);
+        $this->assertPacienteExcluido();
+        $this->assertFileDoesNotExist($this->caminho());
+    }
+
+    public static function caminhosFotoInvalidos(): array
+    {
+        return [
+            'avatar como link' => ['link-avatar'],
+            'diretorio como link' => ['link-diretorio'],
+            'avatar como diretorio' => ['diretorio-avatar'],
+        ];
+    }
+
+    #[Group('hom005')]
+    #[Group('hom005f')]
+    #[DataProvider('caminhosFotoInvalidos')]
+    public function testF06CaminhoInvalidoPreservaCadastroEArquivoExterno(string $tipo): void
+    {
+        $this->preparar();
+        $this->banco()->enableSavePoints(true);
+        $this->colocarFoto();
+        $outro = $this->colocarFoto(97102, 210);
+        $antes = $this->estado();
+        $path = $this->caminho();
+        $this->assertTrue(unlink($path));
+        if ($tipo === 'link-avatar') {
+            $this->assertTrue(symlink($this->caminho(97102), $path));
+        } elseif ($tipo === 'link-diretorio') {
+            $this->assertTrue(rmdir(dirname($path)));
+            $this->assertTrue(symlink(dirname($this->caminho(97102)), dirname($path)));
+        } else {
+            $this->assertTrue(mkdir($path, 0700));
+            $this->assertNotFalse(file_put_contents($path . '/sentinela.txt', 'preservar'));
+        }
+
+        $this->excluirPaciente();
+        $this->assertResponseCode(500);
+        $this->assertSame($antes, $this->estado());
+        $this->assertSame($outro, file_get_contents($this->caminho(97102)));
+        if ($tipo === 'link-avatar') {
+            $this->assertTrue(is_link($path));
+        } elseif ($tipo === 'link-diretorio') {
+            $this->assertTrue(is_link(dirname($path)));
+        } else {
+            $this->assertSame('preservar', file_get_contents($path . '/sentinela.txt'));
+        }
     }
 }

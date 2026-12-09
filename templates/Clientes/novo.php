@@ -12,6 +12,13 @@ $this->BreadcrumbsPlus->add([['title' => 'Clientes', 'url' => ['controller' => '
 
 ?>
 
+<?php
+$temResponsavel = !empty($cliente->nome_responsavel)
+    || !empty($cliente->documento_responsavel)
+    || !empty($cliente->telefone_responsavel)
+    || !empty($cliente->parentesco_responsavel);
+?>
+
 <?= $this->element('barra-titulo', ['title' => $title]); ?>
 
 <div class="card w-100 position-relative">
@@ -65,9 +72,10 @@ $this->BreadcrumbsPlus->add([['title' => 'Clientes', 'url' => ['controller' => '
                 <div class="col-md-12 mb-2">
                     <div class="form-check form-switch">
                         <input class="form-check-input" type="checkbox" id="toggleNomeSocial" <?= !empty($cliente->nome_social) ? 'checked="checked"' : '' ?>
-                            onchange="document.getElementById('nomeSocialContainer').classList.toggle('d-none')">
+                            aria-controls="nomeSocialContainer">
                         <label class="form-check-label text-muted fw-bold" for="toggleNomeSocial">Incluir Nome
                             Social</label>
+                        <div class="form-text">Desmarcar e salvar remove o nome social.</div>
                     </div>
                 </div>
 
@@ -82,10 +90,10 @@ $this->BreadcrumbsPlus->add([['title' => 'Clientes', 'url' => ['controller' => '
                     <?= $this->Form->control('data_nascimento', ['label' => 'Nascimento', 'id' => 'data_nascimento', 'class' => 'form-control']); ?>
                 </div>
                 <div class="col-md-3 mb-3">
-                    <?= $this->Form->control('sexo', ['label' => 'Sexo', 'type' => 'select', 'options' => ['M' => 'Masculino', 'F' => 'Feminino', 'I' => 'Indefinido'], 'empty' => 'Selecione', 'class' => 'form-select']); ?>
+                    <?= $this->Form->control('sexo', ['label' => 'Sexo', 'type' => 'select', 'options' => ['M' => 'Masculino', 'F' => 'Feminino', 'I' => 'Indefinido'], 'empty' => 'Selecione', 'class' => 'form-select', 'required' => true]); ?>
                 </div>
                 <div class="col-md-3 mb-3">
-                    <?= $this->Form->control('documento', ['label' => 'CPF', 'class' => 'form-control', 'v-mask' => "'documento'", 'maxlength' => 18]); ?>
+                    <?= $this->Form->control('documento', ['label' => 'CPF', 'class' => 'form-control', 'v-mask' => "'cpf'", 'maxlength' => 14, 'required' => false]); ?>
                 </div>
 
                 <div class="col-md-3 mb-3">
@@ -106,7 +114,7 @@ $this->BreadcrumbsPlus->add([['title' => 'Clientes', 'url' => ['controller' => '
                 </div>
                 <div class="row">
 
-                    <div class="col-md-3" data-vue="cep-autocomplete">
+                    <div class="col-md-3" data-vue="cep-autocomplete" data-cep="<?= h($cliente->cep ?? '') ?>">
                     </div>
                 </div>
                 <div class="col-md-4 mb-3">
@@ -131,14 +139,15 @@ $this->BreadcrumbsPlus->add([['title' => 'Clientes', 'url' => ['controller' => '
                 <div class="col-md-12 mt-4 mb-2">
                     <div class="form-check form-switch">
                         <input class="form-check-input" type="checkbox" id="toggleResponsavel"
-                            <?= !empty($cliente->nome_responsavel) ? 'checked="checked"' : '' ?>
-                            onchange="document.getElementById('responsavelContainer').classList.toggle('d-none')">
+                            <?= $temResponsavel ? 'checked="checked"' : '' ?>
+                            aria-controls="responsavelContainer">
                         <label class="form-check-label fw-bold text-muted" for="toggleResponsavel">Cadastrar Responsável
                             Legal</label>
+                        <div class="form-text">Desmarcar e salvar remove os dados do responsável.</div>
                     </div>
                 </div>
 
-                <div class="col-md-12 <?= !empty($cliente->nome_responsavel) ? '' : 'd-none' ?>" id="responsavelContainer">
+                <div class="col-md-12 <?= $temResponsavel ? '' : 'd-none' ?>" id="responsavelContainer">
                     <div class="row">
                         <div class="col-md-12 mb-3 mt-2">
                             <h6 class="border-bottom pb-2">Responsável Legal:</h6>
@@ -147,10 +156,10 @@ $this->BreadcrumbsPlus->add([['title' => 'Clientes', 'url' => ['controller' => '
                             <?= $this->Form->control('nome_responsavel', ['label' => 'Nome do Responsável', 'class' => 'form-control']); ?>
                         </div>
                         <div class="col-md-3 mb-3">
-                            <?= $this->Form->control('documento_responsavel', ['label' => 'CPF', 'class' => 'form-control', 'v-mask' => "'documento'"]); ?>
+                            <?= $this->Form->control('documento_responsavel', ['label' => 'CPF', 'class' => 'form-control', 'v-mask' => "'cpf'", 'maxlength' => 14, 'required' => false]); ?>
                         </div>
                         <div class="col-md-3 mb-3">
-                            <?= $this->Form->control('telefone_responsavel', ['label' => 'Telefone/Celular', 'class' => 'form-control', 'v-mask' => "'celular'"]); ?>
+                            <?= $this->Form->control('telefone_responsavel', ['label' => 'Telefone/Celular', 'class' => 'form-control', 'v-mask' => "'telefone_celular'", 'maxlength' => 15]); ?>
                         </div>
                         <div class="col-md-2 mb-3">
                             <?= $this->Form->control('parentesco_responsavel', ['label' => 'Parentesco', 'class' => 'form-control']); ?>
@@ -174,7 +183,7 @@ $this->BreadcrumbsPlus->add([['title' => 'Clientes', 'url' => ['controller' => '
                     <div
                         data-vue="convenios-cliente"
                         data-convenios-opcoes="<?= h(json_encode($conveniosOpcoes)) ?>"
-                        data-convenios-iniciais="<?= h(json_encode([])) ?>"
+                        data-convenios-iniciais="<?= h(json_encode($conveniosIniciais, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)) ?>"
                     ></div>
                 </div>
 
@@ -305,10 +314,12 @@ document.getElementById('modalFoto').addEventListener('click', function(e) {
 });
 </script>
 
+<?= $this->Html->script('clientes-form.js?v=' . filemtime(WWW_ROOT . 'js/clientes-form.js')) ?>
+
 <!-- vue  -->
 <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
 <!-- Vue e componentes -->
 <?= $this->Html->script('vue/cep-autocomplete.js?v=' . filemtime(WWW_ROOT . 'js/vue/cep-autocomplete.js')) ?>
 <!-- vue-masks deve carregar antes dos componentes que usam v-mask -->
-<?= $this->Html->script('vue/vue-masks.js') ?>
+<?= $this->Html->script('vue/vue-masks.js?v=' . filemtime(WWW_ROOT . 'js/vue/vue-masks.js')) ?>
 <?= $this->Html->script('vue/convenios-cliente.js?v=' . filemtime(WWW_ROOT . 'js/vue/convenios-cliente.js')) ?>

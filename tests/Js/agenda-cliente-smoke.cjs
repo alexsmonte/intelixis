@@ -81,4 +81,16 @@ assert.ok(vmInstance, 'modal montado');
   assert.equal(inputId.value, '98765');
   assert.equal(inputNome.value, 'Paciente Ficticio');
   console.log('OK: retorno sem paciente valido nao altera selecao.');
+
+  retorno = {success: true, message: 'OK', data: {id: 98766, nome: 'Nome Civil Ficticio', nome_exibicao: '  Nome Social Ficticio  '}};
+  await vmInstance.submitForm();
+  assert.equal(inputId.value, '98766');
+  assert.equal(inputNome.value, 'Nome Social Ficticio');
+  console.log('OK: cadastro rapido prioriza nome de exibicao.');
+
+  retorno = {success: true, message: 'OK', data: {id: 98767, nome: 'Nome Civil Ficticio', nome_exibicao: '   '}};
+  await vmInstance.submitForm();
+  assert.equal(inputId.value, '98767');
+  assert.equal(inputNome.value, 'Nome Civil Ficticio');
+  console.log('OK: nome de exibicao vazio preserva fallback civil.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -62,13 +62,13 @@ class ConveniosHistoricoTest extends TestCase
     {
         $db = $this->banco();
         $db->execute("INSERT INTO clientes (id, estabelecimento_id, nome, documento, sexo) VALUES
-            (95101, 9111, 'Paciente Ficticio Um', '00000095101', 'I'),
-            (95102, 9111, 'Paciente Ficticio Dois', '00000095102', 'I')");
+            (95101, 9111, 'Paciente Ficticio Um', '00009510133', 'I'),
+            (95102, 9111, 'Paciente Ficticio Dois', '00009510214', 'I')");
         $db->execute("INSERT INTO convenios (id, estabelecimento_id, nome, ativar) VALUES
             (95201, 9111, 'Convenio Ficticio A', true), (95202, 9121, 'Convenio Ficticio B', true)");
         $db->execute("INSERT INTO clientes_convenios (id, cliente_id, convenio_id, numero_carteirinha, nome_titular, cpf_titular, plano, status) VALUES
-            (95301, 95101, 95201, 'OLD-001', 'Titular Ficticio Um', '00000095101', 'Original', 'ATIVO'),
-            (95302, 95102, 95201, 'OTHER-001', 'Titular Ficticio Dois', '00000095102', 'Original', 'ATIVO')");
+            (95301, 95101, 95201, 'OLD-001', 'Titular Ficticio Um', '00009510133', 'Original', 'ATIVO'),
+            (95302, 95102, 95201, 'OTHER-001', 'Titular Ficticio Dois', '00009510214', 'Original', 'ATIVO')");
         $this->enableCsrfToken();
         $this->post('/usuarios/login?redirect=%2Fdashboard', [
             'email' => 'usuario-a1@example.invalid', 'password' => UsuariosFixture::SENHA,
@@ -80,7 +80,7 @@ class ConveniosHistoricoTest extends TestCase
 
     private function editar(?array $linhas): void
     {
-        $data = ['nome' => 'Paciente Ficticio Atualizado', 'documento' => '00000095101', 'sexo' => 'I', 'data_nascimento' => ''];
+        $data = ['nome' => 'Paciente Ficticio Atualizado', 'documento' => '00009510133', 'sexo' => 'I', 'data_nascimento' => ''];
         if ($linhas !== null) {
             $data['clientes_convenios'] = $linhas;
         }
@@ -105,7 +105,7 @@ class ConveniosHistoricoTest extends TestCase
     private function novoVinculo(int $convenio): array
     {
         return ['convenio_id' => $convenio, 'numero_carteirinha' => 'NEW-001',
-            'nome_titular' => 'Titular Ficticio Um', 'cpf_titular' => '00000095101',
+            'nome_titular' => 'Titular Ficticio Um', 'cpf_titular' => '00009510133',
             'is_titular' => '1', 'status' => 'ATIVO'];
     }
 

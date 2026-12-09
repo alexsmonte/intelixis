@@ -11,7 +11,9 @@ use Cake\ORM\Entity;
  * @property int $id
  * @property int $estabelecimento_id
  * @property string $nome
- * @property string $documento
+ * @property string|null $nome_social
+ * @property string $nome_exibicao
+ * @property string|null $documento
  * @property string|null $email
  * @property string|null $telefone
  * @property string|null $celular
@@ -57,13 +59,21 @@ class Cliente extends Entity
         'documento_responsavel' => true,
         'telefone_responsavel' => true,
         'parentesco_responsavel' => true,
-        'created' => true,
-        'modified' => true,
+        'created' => false,
+        'modified' => false,
         'estabelecimento' => true,
         'agendamentos' => true,
         'clientes_convenios' => true,
         'foto' => false,
     ];
+
+    protected array $_virtual = ['nome_exibicao'];
+
+    protected function _getNomeExibicao(): string
+    {
+        $social = trim((string)($this->_fields['nome_social'] ?? ''));
+        return $social !== '' ? $social : trim((string)($this->_fields['nome'] ?? ''));
+    }
 
     protected function _getFoto(): bool
     {

@@ -1,7 +1,6 @@
 <?php
 $this->BreadcrumbsPlus->add([['title' => 'Clientes']]);
 ?>
-<script src="https://cdn.jsdelivr.net/npm/@iconify/iconify@3/dist/iconify.min.js"></script>
 <?= $this->element('barra-titulo', ['title' => $title]); ?>
 <?= $this->Html->css('index') ?>
 <?= $this->Html->css('barra-filtro') ?>
@@ -43,7 +42,7 @@ $this->BreadcrumbsPlus->add([['title' => 'Clientes']]);
 
                     <!-- Busca textual -->
                     <div class="col-xl-4 col-lg-4 col-md-12">
-                        <filtro-busca v-model="query" placeholder="Buscar por nome, documento ou email..." @search="debouncedSearch"></filtro-busca>
+                        <filtro-busca v-model="query" placeholder="Buscar por nome, nome social, documento ou email..." @search="debouncedSearch"></filtro-busca>
                     </div>
 
                 </div>
@@ -74,7 +73,7 @@ $this->BreadcrumbsPlus->add([['title' => 'Clientes']]);
                         </thead>
                         <tbody>
                             <tr v-for="item in filteredItems" :key="item.id">
-                                <td style="width:30%;">{{ item.nome }}</td>
+                                <td style="width:30%;">{{ item.nome_exibicao || item.nome }}</td>
                                 <td>{{ item.documento }}</td>
                                 <td>{{ item.email }}</td>
                                 <td>{{ item.telefone }}</td>
@@ -90,7 +89,7 @@ $this->BreadcrumbsPlus->add([['title' => 'Clientes']]);
                                         <ul class="dropdown-menu dropdown-menu-end"
                                             :aria-labelledby="'dropdownMenu-' + item.id">
                                             <li>
-                                                <a class="dropdown-item" :href="`${routes.visualizar}/${item.id}`">
+                                                <a class="dropdown-item" :href="`${routes.visualizar}/${item.id}`" data-cliente-visualizar>
                                                     <span class="iconify text-gray" data-icon="solar:eye-bold-duotone"
                                                         style="font-size:15px;"></span> Visualizar
                                                 </a>
@@ -133,7 +132,20 @@ $this->BreadcrumbsPlus->add([['title' => 'Clientes']]);
     </div>
 </div>
 
-<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<div class="modal fade" id="clienteResumoModal" tabindex="-1" aria-labelledby="clienteResumoTitulo" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="clienteResumoTitulo">Visualizar paciente</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <div class="modal-body" aria-live="polite"></div>
+            <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fechar</button></div>
+        </div>
+    </div>
+</div>
+<?= $this->Html->script('vue/clientes-visualizar.js?v=' . filemtime(WWW_ROOT . 'js/vue/clientes-visualizar.js')) ?>
+
 <?= $this->Html->script('vue/vue-index.js?v=' . filemtime(WWW_ROOT . 'js/vue/vue-index.js')) ?>
 <script>
     createVueIndex();
