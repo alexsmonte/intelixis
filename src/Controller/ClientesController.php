@@ -768,30 +768,24 @@ class ClientesController extends AppController
             return $this->response->withType('application/json')->withStringBody('[]');
         }
 
-        $termo = trim($termo);
-        $clientes = $this->Clientes->find()
-            ->select(['Clientes.id', 'Clientes.nome', 'Clientes.nome_social'])
-            ->where([
-                'Clientes.estabelecimento_id' => $estabelecimentoId,
-                'OR' => [
-                    'Clientes.nome LIKE' => "%{$termo}%",
-                    'Clientes.nome_social LIKE' => "%{$termo}%",
-                    'Clientes.documento LIKE' => "%{$termo}%",
-                    'Clientes.email LIKE' => "%{$termo}%",
-                    'Clientes.telefone LIKE' => "%{$termo}%",
-                    'Clientes.celular LIKE' => "%{$termo}%",
-                ],
-            ])
+        $clientes = $this->Clientes->find('localizacao',
+            estabelecimentoId: $estabelecimentoId,
+            termo: $termo
+        )
+            ->select(['Clientes.id', 'Clientes.nome', 'Clientes.nome_social', 'Clientes.foto', 'Clientes.data_nascimento'])
             ->orderBy(['Clientes.nome' => 'ASC'])
             ->limit(5)
             ->all();
 
         $resultado = [];
+        $hoje = \Cake\I18n\DateTime::now(new \DateTimeZone('America/Sao_Paulo'))->format('m-d');
         foreach ($clientes as $cliente) {
             $resultado[] = [
                 'id' => $cliente->id,
                 'label' => $cliente->nome_exibicao,
-                'aniversario' => false,
+                'aniversario' => $cliente->data_nascimento !== null
+                    && $cliente->data_nascimento->format('m-d') === $hoje,
+                'foto' => (bool)$cliente->foto,
             ];
         }
 

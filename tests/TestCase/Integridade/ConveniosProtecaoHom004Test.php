@@ -99,7 +99,10 @@ class ConveniosProtecaoHom004Test extends Hom003Base
         $semanal = $this->periodo(self::A, ['convenio_id' => $c->id]);
         $personal = $this->periodo(self::A, ['convenio_id' => $c->id, 'cadeia_id' => 2, 'data_personalizada' => '07/12/2026 00:00:00']);
         $bloqueio = $this->periodo(self::A, ['convenio_id' => $c->id, 'cadeia_id' => 3, 'data_personalizada' => '07/12/2026 00:00:00']);
-        $combinado = $this->periodo(self::A, ['convenio_id' => $c->id, 'profissional_id' => $p->id]);
+        $combinado = $this->periodo(self::A, ['convenio_id' => $c->id, 'profissional_id' => $p->id, 'cadeia_id' => 3]);
+        // Simular dado anterior a DEC-006-81, somente na transacao do teste.
+        $legado = $this->periodo(self::A, ['convenio_id' => $c->id]);
+        self::assertSame(1, $this->per->updateAll(['profissional_id' => $p->id], ['id' => $legado->id, 'estabelecimento_id' => self::A]));
         $externo = $this->periodo(self::B, ['convenio_id' => $b->id]);
         $this->login();
         $json = $this->ajaxPost('/convenios/desabilitar-programacao/' . $c->id);
@@ -107,9 +110,10 @@ class ConveniosProtecaoHom004Test extends Hom003Base
         self::assertTrue($json['success']);
         self::assertFalse((bool)$this->conv->get($c->id)->habilitar_programacao);
         self::assertFalse($this->per->exists(['id' => $semanal->id]));
-        foreach ([$personal, $bloqueio, $combinado, $externo] as $per) {
+        foreach ([$personal, $bloqueio, $combinado, $externo, $legado] as $per) {
             self::assertTrue($this->per->exists(['id' => $per->id, 'convenio_id' => $per->convenio_id]));
         }
+        self::assertTrue($this->per->exists(['id' => $legado->id, 'estabelecimento_id' => self::A, 'convenio_id' => $c->id, 'profissional_id' => $p->id, 'cadeia_id' => 1]));
     }
 
     public function testEdicaoConfiguraEndpointSemanal(): void

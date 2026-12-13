@@ -7,20 +7,39 @@
             title: { type: String, default: "Modal" },
             submitUrl: { type: String, required: true }, // ex: "/clientes/add"
             fields: { type: Array, default: () => [] },
-            modalSize: { type: String, default: '' }
+            modalSize: { type: String, default: '' },
+            resetOnSuccess: { type: Boolean, default: false }
         },
         setup(props) {
             const form = reactive({});
-            props.fields.forEach(f => form[f.name] = "");
+            props.fields.forEach(f => { if (f.name) form[f.name] = ""; });
+            const estado = reactive({ enviando: false });
 
             let bsModal = null;
 
             const abrirModal = () => { 
-                if (bsModal) bsModal.show(); 
+                if (bsModal && !estado.enviando) bsModal.show();
             };
-            const fecharModal = () => { if (bsModal) bsModal.hide(); };
+            const fecharModal = () => { if (bsModal && !estado.enviando) bsModal.hide(); };
+
+            const limparCadastro = (formEl) => {
+                // Somente o formulario rapido; nunca os campos da agenda.
+                for (const f of props.fields) {
+                    if (f.name) form[f.name] = "";
+                    if (f.autocompleteField) {
+                        const campo = formEl.elements.namedItem(f.name);
+                        if (campo) campo.value = '';
+                    }
+                }
+                for (const componente of formEl.querySelectorAll('[data-vue="cep-autocomplete"], [data-vue="convenios-cliente"]')) {
+                    componente.dispatchEvent(new Event('intelixis:limpar-cadastro-rapido'));
+                }
+            };
 
             const submitForm = async () => {
+                if (estado.enviando) return;
+                estado.enviando = true;
+                let concluir = false;
                 try {
                     const formEl = document.getElementById("genericModalForm");
                     if (!formEl) return;
@@ -40,9 +59,11 @@
                         }
                     });
 
+                    if (resp.status >= 500) throw new Error('Falha no cadastro.');
                     const result = await resp.json();
+                    if (!result || typeof result.success !== 'boolean') throw new Error('Resposta inválida.');
 
-                    if (result.success) {
+                    if (result.success && resp.ok !== false) {
                         const cliente = result.data;
                         const clienteId = Number(cliente?.id);
                         if (Number.isSafeInteger(clienteId) && clienteId > 0
@@ -57,8 +78,9 @@
                                 }
                             }));
                         }
+                        if (props.resetOnSuccess) limparCadastro(formEl);
+                        concluir = true;
                         Swal.fire({ icon: "success", title: "Sucesso", text: result.message });
-                        fecharModal();
                     } else {
                         // Se houver erros de validação, exibe de forma amigável
                         let msg = typeof result.message === 'string' ? result.message : "Erro de validação.";
@@ -77,8 +99,10 @@
                     }
 
                 } catch (e) {
-                    console.error("Erro ao enviar formulário:", e);
                     Swal.fire({ icon: "error", title: "Erro", text: "Não foi possível enviar o formulário." });
+                } finally {
+                    estado.enviando = false;
+                    if (concluir) fecharModal();
                 }
             };
 
@@ -88,10 +112,13 @@
                 const modalEl = document.getElementById("genericModal");
                 if (modalEl) {
                     bsModal = new bootstrap.Modal(modalEl, { backdrop: 'static' });
+                    modalEl.addEventListener?.('hide.bs.modal', event => {
+                        if (estado.enviando) event.preventDefault();
+                    });
                 }
             };
 
-            return { form, abrirModal, fecharModal, submitForm, initBootstrap };
+            return { form, estado, abrirModal, fecharModal, submitForm, initBootstrap };
         },
         mounted() { this.initBootstrap(); },
         template: `
@@ -102,7 +129,7 @@
                     <div class="modal-content">
                         <div class="modal-header">
                             <h5 class="modal-title">{{ title }}</h5>
-                            <button type="button" class="btn-close" @click="fecharModal"></button>
+                            <button type="button" class="btn-close" :disabled="estado.enviando" @click="fecharModal"></button>
                         </div>
                         <div class="modal-body">
                             <div class="row">
@@ -161,8 +188,8 @@
                             </div>
                         </div>
                         <div class="modal-footer">
-                            <button type="submit" class="btn btn-primary">Salvar</button>
-                            <button type="button" class="btn bg-danger-subtle text-danger" @click="fecharModal">Cancelar</button>
+                            <button type="submit" class="btn btn-primary" :disabled="estado.enviando">Salvar</button>
+                            <button type="button" class="btn bg-danger-subtle text-danger" :disabled="estado.enviando" @click="fecharModal">Cancelar</button>
                         </div>
                     </div>
                     </form>
@@ -181,7 +208,8 @@
                 const fields = el.dataset.fields ? JSON.parse(el.dataset.fields) : [];
                 const title = el.dataset.title || "Modal";
 
-                const app = createApp(GenericModal, { title, submitUrl, fields, modalSize });
+                const app = createApp(GenericModal, { title, submitUrl, fields, modalSize,
+                    resetOnSuccess: el.dataset.resetOnSuccess === 'true' });
                 
                 // Registra a diretiva v-mask
                 if (window.VueMasks && window.VueMasks.directive) {

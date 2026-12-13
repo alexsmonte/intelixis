@@ -14,7 +14,6 @@ use Cake\Validation\Validator;
  *
  * @property \App\Model\Table\EstabelecimentosTable&\Cake\ORM\Association\BelongsTo $Estabelecimentos
  * @property \App\Model\Table\AgendamentosTable&\Cake\ORM\Association\HasMany $Agendamentos
- * @property \App\Model\Table\BloqueiosTable&\Cake\ORM\Association\HasMany $Bloqueios
  * @property \App\Model\Table\PeriodosTable&\Cake\ORM\Association\HasMany $Periodos
  * @property \App\Model\Table\ConveniosTable&\Cake\ORM\Association\BelongsToMany $Convenios
  * @property \App\Model\Table\ProfissionaisTable&\Cake\ORM\Association\BelongsToMany $Profissionais
@@ -58,9 +57,6 @@ class ServicosTable extends Table
             'joinType' => 'INNER',
         ]);
         $this->hasMany('Agendamentos', [
-            'foreignKey' => 'servico_id',
-        ]);
-        $this->hasMany('Bloqueios', [
             'foreignKey' => 'servico_id',
         ]);
         $this->hasMany('Materiais', [

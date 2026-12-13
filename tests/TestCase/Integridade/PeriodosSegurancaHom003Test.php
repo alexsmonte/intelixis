@@ -13,18 +13,22 @@ class PeriodosSegurancaHom003Test extends Hom003Base
     public function testConsultasEdicaoEExclusaoIsoladas(): void
     {
         $s = $this->servico(); $p = $this->profissional(); $c = $this->convenio();
-        $own = $this->periodo(self::A,['servico_id'=>$s->id,'profissional_id'=>$p->id,'convenio_id'=>$c->id]);
+        $semanal = $this->periodo(self::A,['servico_id'=>$s->id]);
+        $bloqueio = $this->periodo(self::A,['cadeia_id'=>3,'servico_id'=>$s->id,'profissional_id'=>$p->id,'convenio_id'=>$c->id]);
         $foreign = $this->periodo(self::B,['servico_id'=>$this->servico(self::B)->id]);
-        self::assertTrue($this->per->exists(['id'=>$own->id,'servico_id'=>$s->id,'profissional_id'=>$p->id,'convenio_id'=>$c->id]));
-        self::assertNotNull($this->per->consultaDoEstabelecimento(self::A)->where(['Periodos.id'=>$own->id])->first());
-        self::assertNull($this->per->consultaDoEstabelecimento(self::A)->where(['Periodos.id'=>$foreign->id])->first());
-        self::assertNull($this->per->consultaDoEstabelecimento(self::B)->where(['Periodos.id'=>$own->id])->first());
-        $edit = $this->per->get($own->id); $edit->set('dia_semana',3);
-        self::assertNotFalse($this->per->save($edit,['associated'=>[]]));
-        self::assertSame(3,(int)$this->per->get($own->id)->dia_semana);
-        self::assertTrue($this->per->delete($edit));
-        self::assertFalse($this->per->exists(['id'=>$own->id]));
-        self::assertTrue($this->per->exists(['id'=>$foreign->id]));
+        self::assertTrue($this->per->exists(['id'=>$semanal->id,'servico_id'=>$s->id,'cadeia_id'=>1]));
+        self::assertTrue($this->per->exists(['id'=>$bloqueio->id,'servico_id'=>$s->id,'profissional_id'=>$p->id,'convenio_id'=>$c->id,'cadeia_id'=>3]));
+        foreach ([$semanal, $bloqueio] as $own) {
+            self::assertNotNull($this->per->consultaDoEstabelecimento(self::A)->where(['Periodos.id'=>$own->id])->first());
+            self::assertNull($this->per->consultaDoEstabelecimento(self::A)->where(['Periodos.id'=>$foreign->id])->first());
+            self::assertNull($this->per->consultaDoEstabelecimento(self::B)->where(['Periodos.id'=>$own->id])->first());
+            $edit = $this->per->get($own->id); $edit->set('dia_semana',3);
+            self::assertNotFalse($this->per->save($edit,['associated'=>[]]));
+            self::assertSame(3,(int)$this->per->get($own->id)->dia_semana);
+            self::assertTrue($this->per->delete($edit));
+            self::assertFalse($this->per->exists(['id'=>$own->id]));
+            self::assertTrue($this->per->exists(['id'=>$foreign->id]));
+        }
     }
 
     public function testServicoCruzado(): void

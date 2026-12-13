@@ -66,6 +66,46 @@ class ClientesTable extends Table
     }
 
     /**
+     * Localizacao de pacientes na agenda e no autocomplete, sempre no escopo autenticado.
+     * Nao aplica limite nem ordenacao: cada chamador define seu proprio resultado.
+     */
+    public function findLocalizacao(
+        SelectQuery $query,
+        int $estabelecimentoId,
+        string $termo,
+        bool $incluirEmail = true
+    ): SelectQuery {
+        $query->where(['Clientes.estabelecimento_id' => $estabelecimentoId]);
+        $termo = trim($termo);
+        if ($estabelecimentoId <= 0 || $termo === '') {
+            return $query->where(['Clientes.id IS' => null]);
+        }
+
+        $padrao = '%' . addcslashes(mb_strtolower($termo, 'UTF-8'), '\\%_') . '%';
+        $or = $query->newExpr()->or([]);
+        $campos = ['nome', 'nome_social', 'documento', 'telefone', 'celular'];
+        if ($incluirEmail) {
+            $campos[] = 'email';
+        }
+        foreach ($campos as $campo) {
+            $or->like($query->func()->lower(['Clientes.' . $campo => 'identifier']), $padrao, 'string');
+        }
+
+        // CPF e telefones sao normalizados no cadastro. Aceitar tambem a mascara digitada.
+        // Nao extrair numeros de nomes ou enderecos de email.
+        if (preg_match('/\A[0-9().+\s-]+\z/u', $termo)) {
+            $digitos = preg_replace('/[^0-9]/', '', $termo);
+            if ($digitos !== '' && $digitos !== $termo) {
+                foreach (['documento', 'telefone', 'celular'] as $campo) {
+                    $or->like('Clientes.' . $campo, '%' . $digitos . '%', 'string');
+                }
+            }
+        }
+
+        return $query->where($or);
+    }
+
+    /**
      * Busca paginável de pacientes, sem alterar a busca compartilhada de outros módulos.
      * O estabelecimento é fornecido pelo contexto autenticado, nunca pelos filtros da URL.
      */

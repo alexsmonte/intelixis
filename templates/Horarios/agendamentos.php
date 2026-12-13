@@ -250,9 +250,12 @@ document.addEventListener('DOMContentLoaded', function() {
         }));
 
         // Disponíveis via AJAX
-        const hoje = new Date().toISOString().split('T')[0];
-        const data_inicio = fetchInfo.startStr.split('T')[0] >= hoje ? fetchInfo.startStr.split('T')[0] : hoje;
-        const data_fim = fetchInfo.endStr.split('T')[0];
+        // O servidor recorta o passado; preservar o periodo civil solicitado.
+        const data_inicio = fetchInfo.startStr.split('T')[0];
+        // FullCalendar usa fim exclusivo; subtrair um dia civil sem converter o fuso.
+        const fimExclusivo = new Date(fetchInfo.endStr.split('T')[0] + 'T00:00:00Z');
+        fimExclusivo.setUTCDate(fimExclusivo.getUTCDate() - 1);
+        const data_fim = fimExclusivo.toISOString().split('T')[0];
         const formData = new FormData();
         formData.append('profissional_id', filtros.profissional_id || '');
         formData.append('servico_id', filtros.servico_id || '');
@@ -261,13 +264,41 @@ document.addEventListener('DOMContentLoaded', function() {
         formData.append('data_inicio', data_inicio);
         formData.append('data_fim', data_fim);
 
-        fetch('https://app.intelixis.com.br/painel/horarios/getDisponiveis', {
+        // Uma mensagem por calendario, sem interromper o agendamento manual.
+        const aviso = document.getElementById('aviso-disponibilidade-horarios') || document.createElement('div');
+        if (!aviso.id) {
+            aviso.id = 'aviso-disponibilidade-horarios';
+            aviso.className = 'alert alert-warning mb-2';
+            aviso.setAttribute('role', 'status');
+            aviso.hidden = true;
+            calendar2.el.before(aviso);
+        }
+        const requisicao = String(Number(aviso.dataset.requisicao || 0) + 1);
+        aviso.dataset.requisicao = requisicao;
+        const mostrarAviso = mensagem => {
+            if (aviso.dataset.requisicao !== requisicao) return;
+            aviso.textContent = mensagem;
+            aviso.hidden = mensagem === '';
+        };
+
+        fetch(<?= json_encode($this->Url->build(['controller' => 'Horarios', 'action' => 'getDisponiveis'], ['fullBase' => true]), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, {
             method: 'POST',
             headers: { 'X-CSRF-Token': csrfToken },
             body: formData,
             credentials: 'same-origin'
         })
-        .then(resp => resp.json())
+        .then(async function (resposta) {
+            const dados = await resposta.json();
+            if (!resposta.ok || !dados || dados.success !== true || !Array.isArray(dados.horarios)) {
+                const mensagem = resposta.status === 422 && dados && dados.success === false
+                    && typeof dados.error === 'string' && dados.error.length > 0
+                    ? dados.error : 'Não foi possível consultar os horários.';
+                mostrarAviso(mensagem);
+                return { success: false, horarios: [] };
+            }
+            mostrarAviso('');
+            return dados;
+        })
         .then(data => {
             debugInfo2.textContent += 'JSON retornado:\n' + JSON.stringify(data, null, 2) + '\n';
             let eventosDisponiveis = [];
@@ -286,6 +317,7 @@ document.addEventListener('DOMContentLoaded', function() {
             debugInfo2.textContent += 'Horários disponíveis carregados: ' + eventosDisponiveis.length + '\n';
         })
         .catch(err => {
+            mostrarAviso('Não foi possível consultar os horários.');
             console.error('Erro:', err);
             debugInfo2.textContent += 'Erro: ' + err + '\n';
             successCallback(eventosAgendados);

@@ -37,7 +37,6 @@ use Cake\ORM\Entity;
  * @property \App\Model\Entity\Assinatura $assinatura
  * @property \App\Model\Entity\Agendamento[] $agendamentos
  * @property \App\Model\Entity\Anexo[] $anexos
- * @property \App\Model\Entity\Bloqueio[] $bloqueios
  * @property \App\Model\Entity\Caixa[] $caixas
  * @property \App\Model\Entity\Ccusto[] $ccustos
  * @property \App\Model\Entity\Cliente[] $clientes
@@ -94,7 +93,6 @@ class Estabelecimento extends Entity
         'assinatura' => true,
         'agendamentos' => true,
         'anexos' => true,
-        'bloqueios' => true,
         'caixas' => true,
         'ccustos' => true,
         'clientes' => true,

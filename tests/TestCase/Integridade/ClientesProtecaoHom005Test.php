@@ -164,8 +164,8 @@ class ClientesProtecaoHom005Test extends TestCase
             // Status sintetico, criado na mesma transacao do teste.
             $this->db->execute("INSERT INTO status (id, estabelecimento_id, nome, ativar, cor, created, modified)
                 VALUES (99511, 9111, 'HOM005 Protecao', true, '#123456', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
-            $this->db->execute("INSERT INTO agendamentos (id, estabelecimento_id, cliente_id, statu_id, data_hora_inicio, data_hora_fim)
-                VALUES (99511, 9111, 99511, 99511, '2026-12-08 09:00:00', '2026-12-08 10:00:00')");
+            \App\Service\ContextoAuditoria::executar($this->db, 9102, fn () => $this->db->execute("INSERT INTO agendamentos (id, estabelecimento_id, cliente_id, statu_id, data_hora_inicio, data_hora_fim)
+                VALUES (99511, 9111, 99511, 99511, '2026-12-08 09:00:00', '2026-12-08 10:00:00')"));
         } elseif ($tabela === 'financas') {
             $this->db->execute("INSERT INTO financas (id, estabelecimento_id, cliente_id, tipo, descricao, data_vencimento, valor)
                 VALUES (99511, 9111, 99511, 1, 'Lancamento sintetico HOM005', '2026-12-08', 100.00)");

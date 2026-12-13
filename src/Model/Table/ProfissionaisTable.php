@@ -16,7 +16,6 @@ use Cake\Datasource\EntityInterface;
  *
  * @property \App\Model\Table\EstabelecimentosTable&\Cake\ORM\Association\BelongsTo $Estabelecimentos
  * @property \App\Model\Table\AgendamentosTable&\Cake\ORM\Association\HasMany $Agendamentos
- * @property \App\Model\Table\BloqueiosTable&\Cake\ORM\Association\HasMany $Bloqueios
  * @property \App\Model\Table\PeriodosTable&\Cake\ORM\Association\HasMany $Periodos
  * @property \App\Model\Table\ConveniosTable&\Cake\ORM\Association\BelongsToMany $Convenios
  * @property \App\Model\Table\ServicosTable&\Cake\ORM\Association\BelongsToMany $Servicos
@@ -60,9 +59,6 @@ class ProfissionaisTable extends Table
             'joinType' => 'INNER',
         ]);
         $this->hasMany('Agendamentos', [
-            'foreignKey' => 'profissional_id',
-        ]);
-        $this->hasMany('Bloqueios', [
             'foreignKey' => 'profissional_id',
         ]);
         /*$this->hasMany('Periodos', [

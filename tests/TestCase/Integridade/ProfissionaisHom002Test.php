@@ -121,11 +121,15 @@ class ProfissionaisHom002Test extends TestCase
         $p = $this->cadastro($a);
         self::assertNotFalse($table->save($p), json_encode($p->getErrors()));
         $db = $this->banco();
-        $db->execute("INSERT INTO bloqueios (estabelecimento_id, profissional_id, data_inicio, data_fim, dia_inteiro) VALUES (:e, :p, '2099-01-01', '2099-01-01', true)", ['e' => $a, 'p' => $p->id]);
-        $this->deveFalhar(static fn() => $table->excluirCadastro($p), 'fk_b_profissional');
+        $id = $db->execute("INSERT INTO periodos (estabelecimento_id, profissional_id, data_hora_inicio, data_hora_fim, dia_semana, cadeia_id, status) VALUES (:e, :p, '2030-06-10 08:00:00', '2030-06-10 12:00:00', 2, 3, true) RETURNING id", ['e' => $a, 'p' => $p->id])->fetch('num')[0];
+        $antes = $db->execute('SELECT * FROM periodos WHERE id = :id', ['id' => $id])->fetch('assoc');
+        self::assertIsArray($antes);
+        self::assertSame(3, (int)$antes['cadeia_id']);
+        $this->deveFalhar(static fn() => $table->excluirCadastro($p), 'fk_pt_profissional');
         self::assertTrue($table->exists(['id' => $p->id]));
-        $this->deveFalharNoBanco('DELETE FROM profissionais WHERE id = :id', ['id' => $p->id], 'fk_b_profissional');
-        self::assertSame(1, (int)$db->execute('SELECT count(*) FROM bloqueios WHERE profissional_id = :id', ['id' => $p->id])->fetch('num')[0]);
+        $this->deveFalharNoBanco('DELETE FROM profissionais WHERE id = :id', ['id' => $p->id], 'fk_pt_profissional');
+        self::assertTrue($table->exists(['id' => $p->id]));
+        self::assertSame($antes, $db->execute('SELECT * FROM periodos WHERE id = :id', ['id' => $id])->fetch('assoc'));
     }
 
     public function testPeriodoImpedeExclusaoSemPerderProgramacao(): void

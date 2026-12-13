@@ -129,9 +129,17 @@
                         }
                     }
 
+                    function limpar() {
+                        $(el).find('.convenio-select2').each(function () {
+                            const $select = $(this);
+                            if ($select.hasClass('select2-hidden-accessible')) $select.select2('destroy');
+                        });
+                        linhas.value = [];
+                    }
+
                     nextTick(() => initSelect2NasLinhas(el, linhas));
 
-                    return { linhas, opcoesRaw, adicionarLinha, removerLinha, onToggleTitular, svgTrash };
+                    return { linhas, opcoesRaw, adicionarLinha, removerLinha, onToggleTitular, svgTrash, limpar };
                 },
 
                 template: `
@@ -334,7 +342,8 @@
                 app.directive('mask', window.VueMasks.directive);
             }
 
-            app.mount(el);
+            const instancia = app.mount(el);
+            el.addEventListener('intelixis:limpar-cadastro-rapido', instancia.limpar);
         });
     };
 

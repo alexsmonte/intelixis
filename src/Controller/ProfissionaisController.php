@@ -209,7 +209,6 @@ class ProfissionaisController extends AppController
      */
     public function visualizar($id = null)
     {
-        //$profissional = $this->Profissionais->get($id, contain: ['Estabelecimentos', 'Convenios', 'Servicos', 'Agendamentos', 'Bloqueios', 'Periodos']);
         $profissional = $this->Profissionais->find()
             ->where(['Profissionais.id' => $id, 'Profissionais.estabelecimento_id' => $this->estabelecimentoAtual()])
             ->contain(['Estabelecimentos'] + $this->escopoAssociacoes())
@@ -526,9 +525,9 @@ class ProfissionaisController extends AppController
 
         // lista de estabelecimentos para o select
         $estabelecimentos = $this->Profissionais->Estabelecimentos
-            ->find('list', ['keyField' => 'id', 'valueField' => 'nome_fantasia'])
+            ->find('list', keyField: 'id', valueField: 'nome_fantasia')
             ->where(['id' => $this->estabelecimentoAtual()])
-            ->order(['nome_fantasia' => 'ASC'])
+            ->orderBy(['nome_fantasia' => 'ASC'])
             ->all();
         $title = 'Lista de Fornecedores'; // defina o título
         $this->set(compact(

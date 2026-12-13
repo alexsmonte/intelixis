@@ -18,7 +18,6 @@ use Cake\ORM\Entity;
  *
  * @property \App\Model\Entity\Estabelecimento $estabelecimento
  * @property \App\Model\Entity\Agendamento[] $agendamentos
- * @property \App\Model\Entity\Bloqueio[] $bloqueios
  * @property \App\Model\Entity\Periodo[] $periodos
  */
 class Local extends Entity
@@ -42,7 +41,6 @@ class Local extends Entity
         'modified' => true,
         'estabelecimento' => true,
         'agendamentos' => true,
-        'bloqueios' => true,
         'periodos' => true,
     ];
 }

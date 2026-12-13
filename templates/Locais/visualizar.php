@@ -104,58 +104,6 @@
                 <?php endif; ?>
             </div>
             <div class="related">
-                <h4><?= __('Related Bloqueios') ?></h4>
-                <?php if (!empty($local->bloqueios)) : ?>
-                <div class="table-responsive">
-                    <table>
-                        <tr>
-                            <th><?= __('Id') ?></th>
-                            <th><?= __('Estabelecimento Id') ?></th>
-                            <th><?= __('Profissional Id') ?></th>
-                            <th><?= __('Servico Id') ?></th>
-                            <th><?= __('Local Id') ?></th>
-                            <th><?= __('Data Inicio') ?></th>
-                            <th><?= __('Data Fim') ?></th>
-                            <th><?= __('Dia Inteiro') ?></th>
-                            <th><?= __('Hora Inicio') ?></th>
-                            <th><?= __('Hora Fim') ?></th>
-                            <th><?= __('Created') ?></th>
-                            <th><?= __('Modified') ?></th>
-                            <th class="actions"><?= __('Actions') ?></th>
-                        </tr>
-                        <?php foreach ($local->bloqueios as $bloqueio) : ?>
-                        <tr>
-                            <td><?= h($bloqueio->id) ?></td>
-                            <td><?= h($bloqueio->estabelecimento_id) ?></td>
-                            <td><?= h($bloqueio->profissional_id) ?></td>
-                            <td><?= h($bloqueio->servico_id) ?></td>
-                            <td><?= h($bloqueio->local_id) ?></td>
-                            <td><?= h($bloqueio->data_inicio) ?></td>
-                            <td><?= h($bloqueio->data_fim) ?></td>
-                            <td><?= h($bloqueio->dia_inteiro) ?></td>
-                            <td><?= h($bloqueio->hora_inicio) ?></td>
-                            <td><?= h($bloqueio->hora_fim) ?></td>
-                            <td><?= h($bloqueio->created) ?></td>
-                            <td><?= h($bloqueio->modified) ?></td>
-                            <td class="actions">
-                                <?= $this->Html->link(__('View'), ['controller' => 'Bloqueios', 'action' => 'view', $bloqueio->id]) ?>
-                                <?= $this->Html->link(__('Edit'), ['controller' => 'Bloqueios', 'action' => 'edit', $bloqueio->id]) ?>
-                                <?= $this->Form->postLink(
-                                    __('Delete'),
-                                    ['controller' => 'Bloqueios', 'action' => 'delete', $bloqueio->id],
-                                    [
-                                        'method' => 'delete',
-                                        'confirm' => __('Are you sure you want to delete # {0}?', $bloqueio->id),
-                                    ]
-                                ) ?>
-                            </td>
-                        </tr>
-                        <?php endforeach; ?>
-                    </table>
-                </div>
-                <?php endif; ?>
-            </div>
-            <div class="related">
                 <h4><?= __('Related Periodos') ?></h4>
                 <?php if (!empty($local->periodos)) : ?>
                 <div class="table-responsive">

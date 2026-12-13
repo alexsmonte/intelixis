@@ -41,7 +41,7 @@ class LocaisController extends AppController
     {
 
         $title = "Locais";
-        $local = $this->Locais->get($id, contain: ['Estabelecimentos', 'Agendamentos', 'Bloqueios', 'Periodos', 'title']);
+        $local = $this->Locais->get($id, contain: ['Estabelecimentos', 'Agendamentos', 'Periodos', 'title']);
         $this->set(compact('local'));
     }
 

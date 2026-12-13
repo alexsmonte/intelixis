@@ -20,7 +20,7 @@ $conveniosStr = json_encode($conveniosOpcoes);
 ?>
 <div data-vue="generic-modal" data-title="Cadastrar Cliente"
     data-submit-url="<?= $this->Url->build(['controller' => 'Clientes', 'action' => 'novo'], ['fullBase' => true]) ?>"
-    data-trigger-btn="#btnAbrirCadastroCliente" data-modal-size="modal-xl" data-fields='[
+    data-reset-on-success="true" data-trigger-btn="#btnAbrirCadastroCliente" data-modal-size="modal-xl" data-fields='[
         {"name":"toggle_nome_social", "label":"Incluir Nome Social", "type":"switch", "col": 12},
         {"name":"nome","label":"Nome Completo","type":"text","id":"nome","col":6,"placeholder":"Digite o nome","mask":"nome"},
         {"name":"nome_social","label":"Nome Social","type":"text","id":"nome_social","col":6,"dependsOn":"toggle_nome_social"},
@@ -103,16 +103,16 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
                         <?= $this->Form->control('buscar_titulo', ['label' => 'Buscar por nome do cliente, cpf, telefone', 'class' => 'form-control']); ?>
                     </div>
                     <div class="col-md-12 mb-1">
-                        <?= $this->Form->control('buscar_profissional', ['label' => 'Buscar por profissional', 'class' => 'selectpicker', 'multiple', 'data-live-search' => true, 'data-none-selected-text' => 'Meus profissionais', 'options' => $profissionais, 'empty' => true]); ?>
+                        <?= $this->Form->control('buscar_profissional', ['label' => 'Buscar por profissional', 'class' => 'selectpicker', 'multiple' => true, 'data-live-search' => true, 'data-none-selected-text' => 'Meus profissionais', 'options' => $profissionais, 'empty' => true]); ?>
                     </div>
                     <div class="col-md-12 mb-1">
-                        <?= $this->Form->control('buscar_servicos', ['label' => 'Buscar por serviços', 'class' => 'selectpicker', 'multiple', 'data-live-search' => true, 'data-none-selected-text' => 'Meus serviços', 'options' => $servicos, 'empty' => true]); ?>
+                        <?= $this->Form->control('buscar_servicos', ['label' => 'Buscar por serviços', 'class' => 'selectpicker', 'multiple' => true, 'data-live-search' => true, 'data-none-selected-text' => 'Meus serviços', 'options' => $servicos, 'empty' => true]); ?>
                     </div>
                     <div class="col-md-12 mb-1">
-                        <?= $this->Form->control('buscar_convenios', ['label' => 'Buscar por convénios', 'class' => 'selectpicker', 'multiple', 'data-live-search' => true, 'data-none-selected-text' => 'Meus convénios', 'options' => $convenios, 'empty' => true]); ?>
+                        <?= $this->Form->control('buscar_convenios', ['label' => 'Buscar por convénios', 'class' => 'selectpicker', 'multiple' => true, 'data-live-search' => true, 'data-none-selected-text' => 'Meus convénios', 'options' => $convenios, 'empty' => true]); ?>
                     </div>
                     <div class="col-md-12 mb-1">
-                        <?= $this->Form->control('buscar_local', ['label' => 'Buscar por local', 'class' => 'selectpicker', 'multiple', 'data-live-search' => true, 'data-none-selected-text' => 'Meus locais', 'options' => $locais, 'empty' => true]); ?>
+                        <?= $this->Form->control('buscar_local', ['label' => 'Buscar por local', 'class' => 'selectpicker', 'multiple' => true, 'data-live-search' => true, 'data-none-selected-text' => 'Meus locais', 'options' => $locais, 'empty' => true]); ?>
                     </div>
                 </div>
 
@@ -173,7 +173,7 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
                         <select class="form-select" id="filtrar-convenio">
                             <option value="">Todos os convênios</option>
                             <?php foreach ($convenios as $id => $nome): ?>
-                                <option value="<?= h($nome) ?>"><?= h($nome) ?></option>
+                                <option value="<?= h($id) ?>"><?= h($nome) ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>
@@ -248,7 +248,7 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
                         <?= $this->Form->control('profissional_id', ['label' => 'Profissional', 'data-live-search' => '1', 'data-none-selected-text' => 'Meus profissionais', 'class' => 'form-select form-control-lg', 'options' => $profissionais, 'empty' => true]); ?>
                     </div>
                     <div class="col-md-4">
-                        <?= $this->Form->control('servico_id', ['label' => 'Serviço', 'class' => 'form-select', 'options' => $servicos]); ?>
+                        <?= $this->Form->control('servico_id', ['label' => 'Serviço', 'class' => 'form-select', 'options' => $servicos, 'empty' => true]); ?>
                     </div>
                     <div class="col-md-4">
                         <?= $this->Form->control('local_id', ['label' => 'Local', 'class' => 'form-select', 'options' => $locais, 'empty' => true]); ?>
@@ -257,32 +257,31 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
                         <?= $this->Form->control('convenio_id', ['label' => 'Convênio', 'class' => 'form-select', 'options' => $convenios, 'empty' => true]); ?>
                     </div>
                     <div class="col-md-12">
-                        <div class="row">
+                        <div class="row" id="status-agendamento-opcoes">
                             <?php foreach ($status as $dadosStatus) { ?>
                                 <div class="col-md-3 mb-4">
                                     <div class="form-check form-check-outline">
                                         <input
-                                            class="form-check-input form-check-<?= str_replace(" ", "-", strtolower($dadosStatus->nome)) ?>"
+                                            class="form-check-input form-check-status-<?= (int)$dadosStatus->id ?>"
                                             type="radio"
-                                            id="check-<?= str_replace(" ", "-", strtolower($dadosStatus->nome)) ?>"
-                                            name="statu_id" value="<?= $dadosStatus->id; ?>">
+                                            id="check-status-<?= (int)$dadosStatus->id ?>"
+                                            name="statu_id" value="<?= (int)$dadosStatus->id ?>">
                                         <label class="form-check-label"
-                                            for="check-<?= str_replace(" ", "-", strtolower($dadosStatus->nome)) ?>"><?= $dadosStatus->nome; ?></label>
+                                            for="check-status-<?= (int)$dadosStatus->id ?>"><?= h($dadosStatus->nome) ?></label>
                                     </div>
                                 </div>
                             <?php } ?>
                         </div>
                     </div>
 
-                    <div class="col-md-2">
-                        <?= $this->Form->control('data_inicio', ['label' => 'Data', 'class' => 'form-control', 'type' => 'date', 'min' => "<?= date('Y-m-d')?; >"]); ?>
+                    <div class="col-md-3">
+                        <?= $this->Form->control('data_inicio', ['label' => 'Data', 'class' => 'form-control', 'type' => 'date']); ?>
                     </div>
-                    <div class="col-md-2">
-                        <?= $this->Form->control('hora_inicio', ['label' => 'Hora início', 'class' => 'form-control', 'type' => 'time', 'min' => isset($estabelecimento->periodos[0]->data_hora_inicio) ? $estabelecimento->periodos[0]->data_hora_inicio->format("H:i") : '07:00', 'max' => isset($estabelecimento->periodos[0]->data_hora_fim) ? $estabelecimento->periodos[0]->data_hora_fim->format("H:i") : '18:00', 'step' => $segundos]); ?>
+                    <div class="col-md-3">
+                        <?= $this->Form->control('hora_inicio', ['label' => 'Hora início', 'class' => 'form-control', 'type' => 'time', 'step' => 60]); ?>
                     </div>
-                    <div class="col-md-2">
-                        <?= $this->Form->control('hora_fim', ['label' => 'Hora fim', 'class' => 'form-control', 'type' => 'time', 'min' => isset($estabelecimento->periodos[0]->data_hora_inicio) ? $estabelecimento->periodos[0]->data_hora_inicio->format("H:i") : '07:00', 'max' => isset($estabelecimento->periodos[0]->data_hora_fim) ? $estabelecimento->periodos[0]->data_hora_fim->format("H:i") : '18:00', 'step' => $segundos]); ?>
-                    </div>
+                    <?= $this->Form->control('data_fim', ['type' => 'hidden', 'disabled' => true, 'value' => '']); ?>
+                    <?= $this->Form->control('hora_fim', ['type' => 'hidden', 'disabled' => true, 'value' => '']); ?>
                     <div class="col-md-3">
                         <?= $this->Form->control('recorrencia', ['label' => 'Recorrência', 'class' => 'form-control', 'placeholder' => 'Exemplo: 4']); ?>
                     </div>
@@ -385,62 +384,81 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
         };
 
 
-        var salvarEventAgendamento2 = function (info) {
+        // HOM-006-H2: apenas eventos persistidos podem ser movimentados.
+        function idPersistido(evento) {
+            const id = String(evento?.id ?? '');
+            return evento?.extendedProps?.tipo !== 'disponivel' && /^[1-9][0-9]*$/.test(id) ? id : '';
+        }
 
-            var current_datetime_start = info.event?.start || info.startStr;
-            var current_datetime_end = info.event?.end || info.endStr;
-
-            let data_inicio = moment(current_datetime_start).format('YYYY-MM-DD');
-            let hora_inicio = moment(current_datetime_start).format('HH:mm');
-            let hora_fim = moment(current_datetime_end).format('HH:mm');
-
-            let dados = {
-                id: info.event?.id || '',
-                titulo: info.event?.title || '',
-                data_inicio: data_inicio,
-                hora_inicio: hora_inicio,
-                hora_fim: hora_fim,
-                cliente_id: info.event?.extendedProps?.cliente_id || '',
-                profissional_id: info.event?.extendedProps?.profissional_id || '',
-                servico_id: info.event?.extendedProps?.servico_id || '',
-                local_id: info.event?.extendedProps?.local_id || '',
-                convenio_id: info.event?.extendedProps?.convenio_id || '',
-                statu_id: info.event?.extendedProps?.statu_id || 1,
-                descricao: info.event?.extendedProps?.descricao || '',
+        function intervaloCalendario(info) {
+            const inicio = moment(info.event?.start || info.startStr);
+            const fim = moment(info.event?.end || info.endStr);
+            return {
+                data_inicio: inicio.format('YYYY-MM-DD'), hora_inicio: inicio.format('HH:mm'),
+                data_fim: fim.format('YYYY-MM-DD'), hora_fim: fim.format('HH:mm')
             };
+        }
 
-            $.ajax({
-                url: "<?= $this->Url->build(['controller' => 'Agendamentos', 'action' => 'novo'], ['fullBase' => true]); ?>",
-                type: "POST",
-                data: dados,
-                beforeSend: function (xhr) {
-                    xhr.setRequestHeader('X-CSRF-Token', '<?= $this->request->getAttribute('csrfToken') ?>');
-                },
-                success: function (response) {
-                    // Aqui você pode atualizar o calendário, fechar modal etc.
-                    if (response.success == true) {
-                        Swal.fire({
-                            title: 'Agendamento',
-                            text: "Agendamento realizado com sucesso!",
-                            icon: "success"
-                        });
-                    }
-                },
-                error: function (xhr, status, error) {
-                    Swal.fire({
-                        icon: "error",
-                        title: "Oops...",
-                        text: "Ocorreu um erro ao tentar agendar"
-                    });
-                    info.revert();
+        // Datas civis: UTC somente para calcular a duracao sem conversao de fuso.
+        function prepararTerminoEdicao(form) {
+            const campos = form.elements;
+            const existente = /^[1-9][0-9]*$/.test(campos.id.value);
+            campos.data_fim.disabled = campos.hora_fim.disabled = !existente;
+            if (!existente) return true;
+            const inicio = moment.utc(campos.data_inicio.value + 'T' + campos.hora_inicio.value, 'YYYY-MM-DDTHH:mm', true);
+            const minutos = Number(form.dataset.duracaoOriginal);
+            if (!inicio.isValid() || !Number.isSafeInteger(minutos) || minutos <= 0) return false;
+            const fim = inicio.add(minutos, 'minutes');
+            campos.data_fim.value = fim.format('YYYY-MM-DD');
+            campos.hora_fim.value = fim.format('HH:mm');
+            return true;
+        }
+
+        // Opcoes temporarias apenas para o registro historico aberto.
+        function prepararVinculosHistoricos(form, historicos) {
+            form.querySelectorAll('[data-vinculo-historico]').forEach(el => el.remove());
+            if (!historicos) return;
+            for (const campo of ['profissional_id', 'servico_id', 'local_id', 'convenio_id', 'statu_id']) {
+                const vinculo = historicos[campo];
+                if (!vinculo || !/^[1-9][0-9]*$/.test(String(vinculo.id))) continue;
+                const id = String(vinculo.id);
+                const nome = String(vinculo.nome ?? '') + ' (histórico)';
+                if (campo === 'statu_id') {
+                    if (Array.from(form.querySelectorAll('input[name="statu_id"]')).some(el => el.value === id)) continue;
+                    const coluna = document.createElement('div');
+                    coluna.className = 'col-md-3 mb-4';
+                    coluna.setAttribute('data-vinculo-historico', '');
+                    const grupo = document.createElement('div');
+                    grupo.className = 'form-check form-check-outline';
+                    const radio = document.createElement('input');
+                    radio.type = 'radio';
+                    radio.name = campo;
+                    radio.value = id;
+                    radio.id = 'status-historico-' + id;
+                    radio.className = 'form-check-input';
+                    const label = document.createElement('label');
+                    label.className = 'form-check-label';
+                    label.htmlFor = radio.id;
+                    label.textContent = nome;
+                    grupo.append(radio, label);
+                    coluna.append(grupo);
+                    form.querySelector('#status-agendamento-opcoes').append(coluna);
+                } else {
+                    const select = form.elements[campo];
+                    if (Array.from(select.options).some(el => el.value === id)) continue;
+                    const opcao = document.createElement('option');
+                    opcao.value = id;
+                    opcao.textContent = nome;
+                    opcao.setAttribute('data-vinculo-historico', '');
+                    select.append(opcao);
                 }
-            });
-        };
-
+            }
+        }
 
         var calendarSelect = function (evento, info) {
             $('.btn-salvar-agendamento').prop('disabled', false);
             document.getElementById("frmAgendarConsulta").reset();
+            $('#frmAgendarConsulta').trigger('intelixis:sugestoes-reset');
             // limpa sugestões e retorno
             $("#lista-sugestoes").html("");
             $("#lista-retorno").html("");
@@ -454,19 +472,21 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
 
             let formAgendar = document.getElementById("frmAgendarConsulta");
 
-            var current_datetime_start = info.event?.start || info.startStr;
-            var current_datetime_end = info.event?.end || info.endStr;
-
-            let data_inicio = moment(current_datetime_start).format('YYYY-MM-DD');
-            let hora_inicio = moment(current_datetime_start).format('HH:mm');
-            let hora_fim = moment(current_datetime_end).format('HH:mm');
+            const intervalo = intervaloCalendario(info);
+            const id = idPersistido(info.event);
+            prepararVinculosHistoricos(formAgendar, id ? info.event?.extendedProps?.vinculos_historicos : null);
+            const inicio = moment.utc(intervalo.data_inicio + 'T' + intervalo.hora_inicio, 'YYYY-MM-DDTHH:mm', true);
+            const fim = moment.utc(intervalo.data_fim + 'T' + intervalo.hora_fim, 'YYYY-MM-DDTHH:mm', true);
+            formAgendar.dataset.duracaoOriginal = id ? String(fim.diff(inicio, 'minutes')) : '';
+            formAgendar.elements.data_fim.disabled = formAgendar.elements.hora_fim.disabled = !id;
 
             let dados = {
-                id: Number.isInteger(Number(info.event?.id)) ? Number(info.event.id) : '',
+                id: id,
                 titulo: info.event?.title || '',
-                data_inicio: data_inicio,
-                hora_inicio: hora_inicio,
-                hora_fim: hora_fim,
+                data_inicio: intervalo.data_inicio,
+                hora_inicio: intervalo.hora_inicio,
+                data_fim: id ? intervalo.data_fim : '',
+                hora_fim: id ? intervalo.hora_fim : '',
                 cliente_id: info.event?.extendedProps?.cliente_id || '',
                 profissional_id: info.event?.extendedProps?.profissional_id || '',
                 servico_id: info.event?.extendedProps?.servico_id || '',
@@ -487,6 +507,8 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
                     formAgendar.elements[campo].value = dados[campo];
                 }
             }
+
+            formAgendar.dataset.pacienteOriginal = String(dados.cliente_id || '');
 
             if (evento === 'eventClick' || evento === 'select')
                 mdlAgendamento.show();
@@ -511,24 +533,61 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
 
 
 
+        // HOM-006-H4: mensagens como texto, sem HTML vindo da resposta.
+        function respostaAgenda(raw) {
+            try {
+                const r = typeof raw === 'string' ? JSON.parse(raw) : raw;
+                return r && typeof r === 'object' && typeof r.success === 'boolean' ? r : null;
+            } catch (_) { return null; }
+        }
+
+        function mensagensAgenda(erros) {
+            if (typeof erros === 'string') return [erros];
+            return erros && typeof erros === 'object'
+                ? Object.values(erros).flatMap(mensagensAgenda) : [];
+        }
+
+        function mensagemAgenda(result, padrao) {
+            const mensagens = mensagensAgenda(result?.errors);
+            return mensagens.length ? mensagens.join('\n')
+                : (typeof result?.message === 'string' && result.message ? result.message : padrao);
+        }
+
+        function avisoAgenda(titulo, texto, icon = 'error') {
+            return Swal.fire({ title: titulo, text: texto, icon });
+        }
+
+        function confirmarLiberacao(result) {
+            return Swal.fire({
+                title: 'Horário Indisponível',
+                text: mensagemAgenda(result, 'Horário indisponível.'),
+                icon: 'warning', showCancelButton: true,
+                confirmButtonText: 'Agendar Mesmo Assim', cancelButtonText: 'Cancelar'
+            });
+        }
+
+        function erroHttpAgenda(xhr) {
+            // Respostas 5xx, HTML e falhas de transporte nao sao mensagens de interface.
+            if (xhr.status === 422 || xhr.status === 404 || xhr.status === 403) {
+                const r = respostaAgenda(xhr.responseJSON);
+                if (r?.success === false) return r;
+            }
+            return { success: false, message: 'Não foi possível confirmar a gravação. Confira a agenda antes de tentar novamente.' };
+        }
+
         var salvarEventAgendamento = function (info) {
 
-            var current_datetime_start = info.event?.start || info.startStr;
-
-            var current_datetime_end = info.event?.end || info.endStr;
-
-            let data_inicio = moment(current_datetime_start).format('YYYY-MM-DD');
-            let hora_inicio = moment(current_datetime_start).format('HH:mm');
-            let hora_fim = moment(current_datetime_end).format('HH:mm');
-
-
+            const id = idPersistido(info.event);
+            if (!id) {
+                if (info.revert) info.revert();
+                return;
+            }
+            const intervalo = intervaloCalendario(info);
 
             let dados = {
-                agendamento_id: toNullInt(info.event?.id),
+                id: id,
                 titulo: info.event?.title || '',
-                data_inicio: data_inicio,
-                hora_inicio: hora_inicio,
-                hora_fim: hora_fim,
+                ...intervalo,
 
                 cliente_id: toNullInt(info.event?.extendedProps?.cliente_id),
                 profissional_id: toNullInt(info.event?.extendedProps?.profissional_id),
@@ -538,136 +597,34 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
                 statu_id: toNullInt(info.event?.extendedProps?.statu_id) ?? 1,
 
                 descricao: info.event?.extendedProps?.descricao || '',
-                liberado: info.event?.extendedProps?.liberado ?? false,
+                liberado: false,
                 _csrfToken: "<?= $this->request->getAttribute('csrfToken') ?>"
             };
 
-            $.ajax({
+            const falhar = result => {
+                if (info.revert) info.revert();
+                avisoAgenda('Agendamento', mensagemAgenda(result, 'Não foi possível confirmar a gravação. Confira a agenda.'));
+            };
+            const enviar = liberado => $.ajax({
                 url: "<?= $this->Url->build(['controller' => 'Agendamentos', 'action' => 'novo'], ['fullBase' => true]); ?>",
-                type: "POST",
-                data: dados,
-
-                beforeSend: function (xhr) {
-                    xhr.setRequestHeader('X-CSRF-Token', '<?= $this->request->getAttribute('csrfToken') ?>');
+                type: 'POST', dataType: 'json',
+                data: { ...dados, liberado: liberado ? 'true' : false },
+                beforeSend: xhr => xhr.setRequestHeader('X-CSRF-Token', '<?= $this->request->getAttribute('csrfToken') ?>'),
+                success: raw => {
+                    const result = respostaAgenda(raw);
+                    if (result?.success === true) {
+                        calendar.refetchEvents();
+                        avisoAgenda('Agendamento', mensagemAgenda(result, 'Agendamento realizado com sucesso!'), 'success');
+                    } else if (!liberado && result?.error_code === 2 && result.success === false) {
+                        confirmarLiberacao(result).then(dialog => {
+                            if (dialog.isConfirmed) enviar(true);
+                            else if (info.revert) info.revert();
+                        }, () => falhar(null));
+                    } else falhar(result);
                 },
-
-                success: function (responseRaw) {
-
-                    let result;
-
-                    // 🔍 Parse seguro
-                    try {
-                        result = typeof responseRaw === "string" ? JSON.parse(responseRaw) : responseRaw;
-                    } catch (e) {
-                        Swal.fire("Oops...", "Retorno inválido do servidor.", "error");
-                        if (info.revert) info.revert();
-                        return;
-                    }
-
-                    //
-                    // ✅ SUCESSO NORMAL
-                    //
-                    if (result.success === true) {
-
-                        Swal.fire({
-                            title: 'Agendamento',
-                            text: result.message || "Agendamento realizado com sucesso!",
-                            icon: "success"
-                        });
-
-                        return;
-                    }
-
-                    //
-                    // ⚠️ HORÁRIO INDISPONÍVEL — error_code = 2
-                    //
-                    if (result.error_code === 2) {
-
-                        Swal.fire({
-                            title: 'Horário Indisponível',
-                            text: result.message || "Este horário já está ocupado.",
-                            icon: "warning",
-                            showCancelButton: true,
-                            confirmButtonText: "Agendar Mesmo Assim"
-                        }).then(dialog => {
-
-                            if (dialog.isConfirmed) {
-
-                                // Reenvia com liberado=true
-                                let dados2 = { ...dados, liberado: "true" };
-
-                                $.ajax({
-                                    url: "<?= $this->Url->build(['controller' => 'Agendamentos', 'action' => 'novo'], ['fullBase' => true]); ?>",
-                                    type: "POST",
-                                    data: dados2,
-                                    success: function (r2) {
-
-                                        if (r2.success) {
-                                            Swal.fire("Pronto!", "Agendamento confirmado com sucesso.", "success");
-                                        } else {
-                                            Swal.fire("Erro", r2.message ?? "Erro ao confirmar agendamento.", "error");
-                                            if (info.revert) info.revert();
-                                        }
-                                    },
-                                    error: function () {
-                                        Swal.fire("Erro", "Falha ao reenviar o agendamento.", "error");
-                                        if (info.revert) info.revert();
-                                    }
-                                });
-
-                            } else {
-                                if (info.revert) info.revert();
-                            }
-
-                        });
-
-                        return;
-                    }
-
-                    //
-                    // ❌ ERROS DO MODEL / VALIDATION DO CAKEPHP
-                    //
-                    if (!result.success && result.errors) {
-
-                        let mensagens = [];
-
-                        Object.keys(result.errors).forEach(field => {
-                            let msgs = Object.values(result.errors[field]).join("<br>");
-                            mensagens.push(`<b>${field}</b>: ${msgs}`);
-                        });
-
-                        Swal.fire({
-                            icon: "error",
-                            title: "Erros no preenchimento",
-                            html: mensagens.join("<br><br>")
-                        });
-
-                        if (info.revert) info.revert();
-                        return;
-                    }
-
-                    //
-                    // ❗ OUTRO ERRO QUALQUER
-                    //
-                    Swal.fire({
-                        icon: "error",
-                        title: "Oops...",
-                        text: result.message ?? "Erro ao realizar agendamento."
-                    });
-
-                    if (info.revert) info.revert();
-                },
-
-                error: function (xhr) {
-                    console.log("XHR ERROR:", xhr.responseText);
-                    Swal.fire({
-                        icon: "error",
-                        title: "Oops...",
-                        text: "Ocorreu um erro ao tentar agendar."
-                    });
-                    if (info.revert) info.revert();
-                }
+                error: xhr => falhar(erroHttpAgenda(xhr))
             });
+            enviar(false);
         };
 
 
@@ -675,35 +632,10 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
 
             var url = '<?= $this->Url->build(["controller" => "Agendamentos", "action" => "view"], ["fullBase" => true]); ?>';
 
-            // parâmetros do formulário "buscar"
-            let buscar = {
-                profissional: $('#buscar-profissional').val() || '',
-                servico: $('#buscar-servicos').val() || '',
-                convenio: $('#buscar-convenios').val() || '',
-                local: $('#buscar-local').val() || '',
-                titulo: $('#buscar-titulo').val() || '',
-                status: $('.status:checkbox:checked')
-                    .map(function () { return $(this).val(); })
-                    .get()
-                    .join(',')
-            };
-
-            // parâmetros do formulário "filtrar"
-            let filtrar = {
-                profissional: $('#filtrar-profissional').val() || '',
-                servico: $('#filtrar-servico').val() || '',
-                convenio: $('#filtrar-convenio').val() || '',
-                local: $('#filtrar-local').val() || '',
-                titulo: $('#filtrar-titulo').val() || ''
-            };
-
-            // Verifica qual formulário está sendo usado: buscar ou filtrar
-            let ativo = Object.values(buscar).some(v => v) ? buscar : filtrar;
-
             let params = {
                 start: fetchInfo.startStr,
                 end: fetchInfo.endStr,
-                ...ativo,
+                ...buscaAplicada,
                 _ts: Date.now() // evita cache
             };
 
@@ -714,9 +646,51 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
                     successCallback(json || []);
                 })
                 .catch(error => {
-                    console.error("Erro ao buscar eventos", error);
                     failureCallback(error);
                 });
+        }
+
+        // DEC-099: busca de eventos e disponibilidade possuem estados independentes.
+        const camposBusca = {
+            profissional: 'buscar-profissional', servico: 'buscar-servicos',
+            convenio: 'buscar-convenios', local: 'buscar-local', titulo: 'buscar-titulo'
+        };
+        const camposDisponibilidade = {
+            profissional: 'filtrar-profissional', servico: 'filtrar-servico',
+            convenio: 'filtrar-convenio', local: 'filtrar-local'
+        };
+        function lerFiltros(campos) {
+            return Object.fromEntries(Object.entries(campos).map(([campo, id]) => {
+                const valor = $('#' + id).val();
+                return [campo, Array.isArray(valor) ? valor.filter(Boolean).join(',') : (valor || '')];
+            }));
+        }
+        function limparCamposFiltros(campos) {
+            for (const id of Object.values(campos)) {
+                const el = document.getElementById(id);
+                if (!el) continue;
+                if (typeof el._bsSelect?.clear === 'function') el._bsSelect.clear();
+                const $el = $(el);
+                $el.val(el.multiple ? [] : '');
+                if (el.classList.contains('selectpicker') && typeof $el.selectpicker === 'function') {
+                    $el.selectpicker('refresh');
+                }
+            }
+        }
+        let buscaAplicada = lerFiltros(camposBusca);
+        let disponibilidadeAplicada = lerFiltros(camposDisponibilidade);
+
+        function aplicarBusca(limpar = false) {
+            if (limpar) limparCamposFiltros(camposBusca);
+            buscaAplicada = lerFiltros(camposBusca);
+            calendar.refetchEvents();
+            mdlBusca.hide();
+        }
+        function aplicarDisponibilidade(limpar = false) {
+            if (limpar) limparCamposFiltros(camposDisponibilidade);
+            disponibilidadeAplicada = lerFiltros(camposDisponibilidade);
+            calendar.refetchEvents();
+            mdlFiltrar.hide();
         }
 
         var calendar = new FullCalendar.Calendar(calendarEl, {
@@ -801,6 +775,9 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
                     click: calendarFiltrar,
                 }
             },
+            // Classe exclusivamente visual; preserva o renderizador e as cores do FullCalendar.
+            eventClassNames: ({ event }) => event.extendedProps.aniversario === true
+                ? ['agenda-aniversario'] : [],
             eventClick: (info) => calendarSelect("eventClick", info),
             select: (info) => calendarSelect("select", info),
             eventResize: (info) => salvarEventAgendamento(info),
@@ -824,45 +801,80 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
         calendar.addEventSource(function (fetchInfo, successCallback, failureCallback) {
             // montar filtros iguais aos que você já usa
             try {
-                var profissional = $('#filtrar-profissional').val() || '';
-                var servico = $('#filtrar-servico').val() || '';
-                var convenio = $('#filtrar-convenio').val() || '';
-                var local = $('#filtrar-local').val() || '';
+                var { profissional, servico, convenio, local } = disponibilidadeAplicada;
 
                 // garantir datas em formato YYYY-MM-DD
                 var dataInicio = fetchInfo.startStr ? fetchInfo.startStr.split('T')[0] : new Date().toISOString().split('T')[0];
-                var dataFim = fetchInfo.endStr ? fetchInfo.endStr.split('T')[0] : dataInicio;
+                // FullCalendar termina no dia seguinte (exclusivo); a consulta usa fim inclusivo.
+                // UTC apenas para aritmetica da data civil, sem converter o fuso do calendario.
+                var dataFim = dataInicio;
+                if (fetchInfo.endStr) {
+                    const fimExclusivo = new Date(fetchInfo.endStr.split('T')[0] + 'T00:00:00Z');
+                    fimExclusivo.setUTCDate(fimExclusivo.getUTCDate() - 1);
+                    dataFim = fimExclusivo.toISOString().split('T')[0];
+                }
 
                 var fd = new FormData();
                 fd.append('profissional_id', profissional);
                 fd.append('servico_id', servico);
                 fd.append('convenio_id', convenio);
                 fd.append('local_id', local);
-                fd.append('data_atual', dataInicio);
+                fd.append('data_inicio', dataInicio);
                 fd.append('data_fim', dataFim);
+
+                // Uma mensagem por calendario, sem interromper o agendamento manual.
+                const aviso = document.getElementById('aviso-disponibilidade-agenda') || document.createElement('div');
+                if (!aviso.id) {
+                    aviso.id = 'aviso-disponibilidade-agenda';
+                    aviso.className = 'alert alert-warning mb-2';
+                    aviso.setAttribute('role', 'status');
+                    aviso.hidden = true;
+                    calendar.el.before(aviso);
+                }
+                const requisicao = String(Number(aviso.dataset.requisicao || 0) + 1);
+                aviso.dataset.requisicao = requisicao;
+                const mostrarAviso = mensagem => {
+                    if (aviso.dataset.requisicao !== requisicao) return;
+                    aviso.textContent = mensagem;
+                    aviso.hidden = mensagem === '';
+                };
 
                 fetch('<?= $this->Url->build(["controller" => "Agendamentos", "action" => "getDisponiveis"], ["fullBase" => true]) ?>', {
                     method: 'POST',
                     body: fd,
                     headers: { 'X-CSRF-Token': $('meta[name="csrfToken"]').attr('content') }
                 })
-                    .then(function (r) { return r.json(); })
+                    .then(async function (resposta) {
+                        const dados = await resposta.json();
+                        if (!resposta.ok || !dados || dados.success !== true || !Array.isArray(dados.horarios)) {
+                            const mensagem = resposta.status === 422 && dados && dados.success === false
+                                && typeof dados.error === 'string' && dados.error.length > 0
+                                ? dados.error : 'Não foi possível consultar os horários.';
+                            mostrarAviso(mensagem);
+                            return { success: false, horarios: [] };
+                        }
+                        mostrarAviso('');
+                        return dados;
+                    })
                     .then(function (data) {
                         var eventosDisponiveis = [];
                         if (data && data.success && Array.isArray(data.horarios)) {
 
                             eventosDisponiveis = data.horarios.map(function (h, idx) {
 
-                                // supondo h.dia (YYYY-MM-DD), h.horario_inicio (HH:mm) e h.horario_fim (HH:mm)
+                                // Datas civis calculadas pelo servidor; nao inferir a virada do dia.
                                 return {
                                     id: 'disp-' + (h.id || idx) + '-' + h.dia + '-' + h.horario_inicio,
                                     title: '', // você usava title vazio
                                     start: (h.dia + 'T' + (h.horario_inicio.length === 5 ? h.horario_inicio : h.horario_inicio.substring(0, 5)) + ':00'),
-                                    end: (h.dia + 'T' + (h.horario_fim.length === 5 ? h.horario_fim : h.horario_fim.substring(0, 5)) + ':00'),
+                                    end: (h.data_fim + 'T' + (h.horario_fim.length === 5 ? h.horario_fim : h.horario_fim.substring(0, 5)) + ':00'),
 
 
+                                    editable: false,
+                                    startEditable: false,
+                                    durationEditable: false,
                                     className: 'fc-event-disponivel',
-                                    extendedProps: Object.assign({}, h, { tipo: 'disponivel' })
+                                    extendedProps: Object.assign({}, h, data.vinculos, { tipo: 'disponivel' })
                                 };
                             });
 
@@ -871,11 +883,10 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
                         successCallback(eventosDisponiveis);
                     })
                     .catch(function (err) {
-                        console.error('Erro ao carregar horários disponíveis:', err);
+                        mostrarAviso('Não foi possível consultar os horários.');
                         failureCallback(err);
                     });
             } catch (e) {
-                console.error(e);
                 failureCallback(e);
             }
         }); //carregar disponiveis
@@ -899,15 +910,8 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
         $('.fc-buscar-button').append('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="m19.6 21l-6.3-6.3q-.75.6-1.725.95T9.5 16q-2.725 0-4.612-1.888T3 9.5t1.888-4.612T9.5 3t4.613 1.888T16 9.5q0 1.1-.35 2.075T14.7 13.3l6.3 6.3zM9.5 14q1.875 0 3.188-1.312T14 9.5t-1.312-3.187T9.5 5T6.313 6.313T5 9.5t1.313 3.188T9.5 14"/></svg>');
         $('.fc-calendario-button').append('<svg id="calendario" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 128 128"><path fill="#fafafa" stroke="#bdbdbd" stroke-miterlimit="10" stroke-width="3" d="M111.42 113.34H16.58a4.88 4.88 0 0 1-4.88-4.88V42.03c0-7.27 5.65-13.16 12.62-13.16h79.37c6.97 0 12.62 5.89 12.62 13.16v66.43c0 2.7-2.19 4.88-4.89 4.88z"/><path fill="#f44336" d="M112.11 4h-4.8c-1 0-1.81.81-1.81 1.81V9.9c0 .67.38 1.25.95 1.6c2.01 1.2 3.24 3.57 2.71 6.17c-.45 2.2-2.21 3.98-4.41 4.44a5.788 5.788 0 0 1-7.03-5.65c0-2.12 1.14-3.97 2.85-4.97c.57-.34.94-.92.94-1.58v-4.1c0-1-.81-1.81-1.81-1.81H28.27c-.98 0-1.77.79-1.77 1.77v4.16c0 .65.37 1.22.93 1.55a5.78 5.78 0 0 1 2.73 6.18c-.45 2.2-2.21 3.98-4.41 4.44a5.788 5.788 0 0 1-7.03-5.65c0-2.13 1.16-3.98 2.87-4.99c.55-.32.91-.9.91-1.54V5.77c0-.98-.79-1.77-1.77-1.77h-4.85a5.75 5.75 0 0 0-5.75 5.75v37.52H117.7l.16-37.49A5.745 5.745 0 0 0 112.11 4"/><text id="calendar-day" fill="#333" font-weight="700" font-family="Roboto, Arial, sans-serif" font-size="50" text-anchor="middle" y="99" x="62.99506" id="calendar-day">31</text><text id="calendar-month" dominant-baseline="middle" fill="#fff" font-weight="700" font-family="Roboto, Arial, sans-serif" font-size="30" text-anchor="middle" y="30" x="62.99505" id="calendar-month">OUT</text></svg>');
 
-        $('#buscar').click(function () {
-            calendar.refetchEvents();
-            mdlBusca.hide();
-        });
-
-        $('#limpar').click(function () {
-            limpar();
-        });
-
+        $('#buscar').click(() => aplicarBusca());
+        $('#limpar').click(() => aplicarBusca(true));
 
         $('#dataPickerHidden').datepicker({
             changeMonth: true,
@@ -918,176 +922,84 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
             onSelect: function (dateText) { calendar.gotoDate(dateText); }
         });
 
-        function buscar() {
-
+        // HOM-006-H4: uma gravacao por vez; manter o formulario em caso de falha.
+        let gravandoAgenda = false;
+        function estadoGravacao(ativo) {
+            gravandoAgenda = ativo;
+            $('.btn-salvar-agendamento').prop('disabled', ativo);
         }
 
-        function limpar() {
-            selectBuscarProfissional._bsSelect.clear();
-            selectBuscarProfissional._bsSelect.clear();
-            selectBuscarServicos._bsSelect.clear();
-            selectBuscarConvenios._bsSelect.clear();
-            selectBuscarLocais._bsSelect.clear();
-            buscarTitulo.value = '';
-        }
-
-        /*=====================
-         Função salvar()
-         =====================*/
-        function salvar(response, statusText, xhr, $form) {
-            let result;
-
-            //
-            // 🔍 TENTAR PARSEAR JSON
-            //
-            try {
-                result = typeof response === 'string' ? JSON.parse(response) : response;
-            } catch (e) {
-
-                $('.btn-salvar-agendamento').prop('disabled', false);
-                Swal.fire("Oops...", "Retorno inválido do servidor.", "error");
-                return;
+        function exibirFalhaAgenda(result, $form) {
+            $form.find('.is-invalid').removeClass('is-invalid');
+            $form.find('.invalid-feedback').remove();
+            for (const [campo, erros] of Object.entries(result?.errors || {})) {
+                // Nomes vindos da API nunca sao interpolados em seletores ou HTML.
+                const input = $form.find(':input').filter(function () { return this.name === campo; });
+                const mensagens = mensagensAgenda(erros);
+                if (!input.length || !mensagens.length) continue;
+                input.addClass('is-invalid');
+                const group = input.closest('.input-group');
+                const feedback = $('<div>').addClass('invalid-feedback d-block').text(mensagens.join(' '));
+                (group.length ? group.last() : input.last()).after(feedback);
             }
-
-            //
-            // 🔄 LIMPA ERROS ANTERIORES DO FORM
-            //
-            $form.find(".is-invalid").removeClass("is-invalid");
-            $form.find(".invalid-feedback").remove();
-
-            //
-            // ✅ SUCESSO NORMAL
-            //
-            if (result.success === true) {
-
-                Swal.fire({
-                    title: 'Agendamento',
-                    text: result.message || "Agendamento realizado com sucesso!",
-                    icon: "success"
-                });
-
-                return finalizarSalvamento();
-            }
-
-            //
-            // ⚠️ HORÁRIO INDISPONÍVEL — error_code = 2
-            //
-            if (result.error_code === 2) {
-
-                Swal.fire({
-                    title: 'Atenção',
-                    text: result.message || "Horário indisponível",
-                    icon: "warning",
-                    showCancelButton: true,
-                    confirmButtonText: "Agendar Mesmo Assim"
-                }).then(dialog => {
-
-                    if (dialog.isConfirmed) {
-
-                        let dados = $("#frmAgendarConsulta").serializeArray();
-                        dados.push({ name: "liberado", value: "true" });
-
-                        console.log("REENVIANDO COM LIBERADO=TRUE:", dados);
-
-                        $.ajax({
-                            url: '<?= $this->Url->build(["controller" => "Agendamentos", "action" => "novo"], ["fullBase" => true]); ?>',
-                            type: "POST",
-                            data: dados,
-                            success: function (r2) {
-
-
-
-                                if (r2.success) {
-                                    Swal.fire(
-                                        "Pronto!",
-                                        "Agendamento confirmado com sucesso.",
-                                        "success"
-                                    );
-
-                                    finalizarSalvamento();
-                                } else {
-                                    Swal.fire("Erro", r2.message ?? "Erro ao confirmar agendamento.", "error");
-                                }
-                            },
-                            error: function (err) {
-                                console.error(err);
-                                Swal.fire("Erro", "Falha ao reenviar o agendamento.", "error");
-                            }
-                        });
-
-                    } else {
-                        finalizarSalvamento();
-                    }
-
-                });
-
-                return;
-            }
-
-            //
-            // ❌ ERROS DO MODEL / VALIDATIONS DO CAKEPHP
-            //
-            if (!result.success && result.errors) {
-
-                Object.keys(result.errors).forEach(field => {
-                    let input = $form.find(`[name="${field}"]`);
-                    if (input.length) {
-
-                        input.addClass("is-invalid");
-
-                        let messages = Object.values(result.errors[field]).join("<br>");
-
-                        let group = input.closest('.input-group');
-
-                        if (group.length)
-                            group.after(`<div class="invalid-feedback d-block">${messages}</div>`);
-                        else
-                            input.after(`<div class="invalid-feedback">${messages}</div>`);
-                    }
-                });
-                $('.btn-salvar-agendamento').prop('disabled', false);
-                return;
-            }
-
-            //
-            // ❗ OUTRO ERRO QUALQUER
-            //
-            Swal.fire({
-                icon: "error",
-                title: "Oops...",
-                text: result.message ?? "Erro ao realizar agendamento."
-            });
-
-            finalizarSalvamento();
+            estadoGravacao(false);
+            avisoAgenda('Agendamento', mensagemAgenda(result, 'Não foi possível confirmar a gravação. Confira a agenda antes de tentar novamente.'));
         }
 
         function finalizarSalvamento() {
+            estadoGravacao(false);
             mdlAgendamento.hide();
             calendar.refetchEvents();
-            $('.btn-salvar-agendamento').prop('disabled', false);
         }
 
-        /*=====================
-         Submit do formulário AJAX
-         =====================*/
-        $('#frmAgendarConsulta').on('submit', function (e) {
-            //e.preventDefault();
-
-            var options = {
-                type: 'post',
+        function enviarFormularioAgenda($form, dados, liberado = false) {
+            const payload = dados.filter(campo => campo.name !== 'liberado');
+            payload.push({ name: 'liberado', value: liberado ? 'true' : 'false' });
+            $.ajax({
+                type: 'POST', dataType: 'json',
                 url: '<?= $this->Url->build(["controller" => "Agendamentos", "action" => "novo"], ["fullBase" => true]); ?>',
-                success: salvar,
-            };
+                data: payload,
+                success: raw => {
+                    const result = respostaAgenda(raw);
+                    if (result?.success === true) {
+                        finalizarSalvamento();
+                        avisoAgenda('Agendamento', mensagemAgenda(result, 'Agendamento realizado com sucesso!'), 'success');
+                    } else if (!liberado && result?.error_code === 2 && result.success === false) {
+                        confirmarLiberacao(result).then(dialog => {
+                            // Reenviar o mesmo lote, nunca serializar novamente o formulario.
+                            if (dialog.isConfirmed) enviarFormularioAgenda($form, dados, true);
+                            else estadoGravacao(false);
+                        }, () => estadoGravacao(false));
+                    } else exibirFalhaAgenda(result, $form);
+                },
+                error: xhr => exibirFalhaAgenda(erroHttpAgenda(xhr), $form)
+            });
+        }
 
-            $(this).ajaxSubmit(options);
+        $('#mdlAgendamento').on('hide.bs.modal', function (e) {
+            if (gravandoAgenda) e.preventDefault();
+        });
+        $('#frmAgendarConsulta').on('submit', function (e) {
+            e.preventDefault();
+            if (gravandoAgenda) return false;
+            const $form = $(this);
+            const validarPaciente = $form.data('intelixisPacienteValidar');
+            if (typeof validarPaciente === 'function' && !validarPaciente()) return false;
+            const validarSugestoes = $form.data('intelixisSugestoesValidar');
+            if (typeof validarSugestoes === 'function' && !validarSugestoes()) return false;
+            if (!prepararTerminoEdicao(this)) {
+                avisoAgenda('Atenção', 'Informe uma data e hora válidas.', 'warning');
+                return false;
+            }
+            $form.find('.is-invalid').removeClass('is-invalid');
+            $form.find('.invalid-feedback').remove();
+            const dados = $form.serializeArray();
+            estadoGravacao(true);
+            enviarFormularioAgenda($form, dados);
             return false;
         });
 
-        /*=====================
-         Botão salvar manual
-         =====================*/
-        salvarAgendamento.addEventListener("click", function () {
-            $('.btn-salvar-agendamento').prop('disabled', true);
+        salvarAgendamento.addEventListener('click', function () {
             $('#frmAgendarConsulta').submit();
         });
 
@@ -1108,28 +1020,8 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
             if (monthEl) monthEl.textContent = mes;
         })();
 
-        const selectBuscarProfissional = document.querySelector('#buscar-profissional');
-        const selectBuscarServicos = document.querySelector('#buscar-servicos');
-        const selectBuscarConvenios = document.querySelector('#buscar-convenios');
-        const selectBuscarLocais = document.querySelector('#buscar-local');
-        const buscarTitulo = document.querySelector('#buscar-titulo');
-
-        // ===================== BOTÃO APLICAR FILTROS =====================
-        document.getElementById("btnAplicarFiltros")?.addEventListener("click", function () {
-            mdlFiltrar.hide(); // fecha o modal
-            calendar.refetchEvents(); // recarrega os eventos com os filtros aplicados
-        });
-
-        // ===================== BOTÃO LIMPAR FILTROS =====================
-        document.getElementById("btnLimparFiltros")?.addEventListener("click", function () {
-            document.getElementById("filtrar-profissional").value = "";
-            document.getElementById("filtrar-servico").value = "";
-            document.getElementById("filtrar-convenio").value = "";
-            document.getElementById("filtrar-local").value = "";
-
-            mdlFiltrar.hide(); // fecha o modal
-            calendar.refetchEvents(); // recarrega sem filtros
-        });
+        document.getElementById("btnAplicarFiltros")?.addEventListener("click", () => aplicarDisponibilidade());
+        document.getElementById("btnLimparFiltros")?.addEventListener("click", () => aplicarDisponibilidade(true));
 
     });
 
@@ -1143,27 +1035,52 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
     $.datepicker.setDefaults($.datepicker.regional['pt-BR']);
     $(function () {
 
+        // HOM-006-I3: texto digitado nao equivale a um paciente selecionado.
+        const $tituloPaciente = $('#titulo');
+        const $idPaciente = $('#cliente-id');
+        const $formPaciente = $('#frmAgendarConsulta');
+        let versaoPaciente = 0;
+
+        function invalidarBuscaPaciente() {
+            ++versaoPaciente;
+            $tituloPaciente.autocomplete('close');
+        }
+
+        function idPacienteValido(id) {
+            return (typeof id === 'number' && Number.isSafeInteger(id) && id > 0)
+                || (typeof id === 'string' && /^[1-9][0-9]*$/.test(id));
+        }
+
         var ac_config_cliente = {
             source: function (request, response) {
-                $.getJSON("<?= $this->Url->build(['controller' => 'Clientes', 'action' => 'localizar'], ['fullBase' => true]); ?>?termo=" + request.term, function (data) {
-                    response($.map(data, function (value, key) {
-
-                        return {
-                            id: value.id,
-                            value: value.label,
-                            aniversario: value.aniversario
-                        };
-
-                    }));
+                const versao = ++versaoPaciente;
+                $.ajax({
+                    url: "<?= $this->Url->build(['controller' => 'Clientes', 'action' => 'localizar'], ['fullBase' => true]); ?>",
+                    type: 'GET', dataType: 'json', data: { termo: request.term },
+                    success: function (data) {
+                        if (versao !== versaoPaciente || !Array.isArray(data)) {
+                            response([]);
+                            return;
+                        }
+                        response(data.filter(item => item && idPacienteValido(item.id)
+                            && typeof item.label === 'string' && item.label.trim() !== '')
+                            .map(item => ({ id: String(item.id), value: item.label,
+                                aniversario: item.aniversario === true, foto: item.foto === true })));
+                    },
+                    error: function () { response([]); }
                 });
             },
+            // A navegacao por teclado nao pode trocar o texto sem selecionar o ID.
+            focus: function () { return false; },
             select: function (event, ui) {
-
-                $('#cliente-id').val(ui.item.id);
+                if (!idPacienteValido(ui.item?.id) || typeof ui.item?.value !== 'string') return false;
+                ++versaoPaciente;
+                $idPaciente.val(String(ui.item.id));
+                $tituloPaciente.val(ui.item.value);
+                return false;
             },
             autoFocus: true,
             minLength: 1
-
         };
 
         $.ui.autocomplete.prototype._renderMenu = function (ul, items) {
@@ -1179,14 +1096,20 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
         };
 
         $.ui.autocomplete.prototype._renderItem = function (ul, item) {
-            var avatar = '<?= $this->Url->build('/img/profile/', ['fullBase' => true]); ?>usuario-padrao.png';
-            if (typeof item.avatar === 'string'
-                && /^[a-zA-Z0-9][a-zA-Z0-9_./-]*\.(jpg|jpeg|png|webp)$/i.test(item.avatar)
-                && !item.avatar.includes('..')) {
-                avatar = '<?= $this->Url->build('/img/', ['fullBase' => true]); ?>' + item.avatar;
-            }
+            const avatarPadrao = '<?= $this->Url->build('/img/profile/', ['fullBase' => true]); ?>usuario-padrao.png';
+            const id = String(item.id ?? '');
+            const idValido = (typeof item.id === 'string' || Number.isSafeInteger(item.id))
+                && /^[1-9][0-9]*$/.test(id);
+            const temFoto = item.foto === true && idValido;
+            const rotaFoto = '<?= $this->Url->build(['controller' => 'Clientes', 'action' => 'foto']); ?>';
+            const avatar = temFoto ? rotaFoto.replace(/\/$/, '') + '/' + id : avatarPadrao;
 
-            var $imagem = $('<img>').addClass('rounded-circle').attr({
+            var $imagem = $('<img>').addClass('rounded-circle');
+            if (temFoto) {
+                // Uma tentativa de fallback; nao repetir se o avatar padrao tambem falhar.
+                $imagem.one('error', function () { this.src = avatarPadrao; });
+            }
+            $imagem.attr({
                 width: 64, height: 64, src: avatar, alt: 'Foto do paciente'
             });
             var $tdImagem = $('<td>').css({
@@ -1204,7 +1127,25 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
         };
 
 
-        $("#titulo").autocomplete(ac_config_cliente);
+        $tituloPaciente.autocomplete(ac_config_cliente);
+        $tituloPaciente.on('input', function () {
+            $idPaciente.val('');
+            invalidarBuscaPaciente();
+        });
+        $formPaciente.on('intelixis:sugestoes-reset', invalidarBuscaPaciente);
+        $('#mdlAgendamento').on('hidden.bs.modal', invalidarBuscaPaciente);
+        document.addEventListener('intelixis:cliente-criado', invalidarBuscaPaciente);
+
+        $formPaciente.data('intelixisPacienteValidar', function () {
+            const form = $formPaciente[0];
+            // Inclusao avulsa permanece permitida. Nao desvincular um registro
+            // existente por digitacao: selecione novamente o paciente.
+            if (form.dataset.pacienteOriginal && !$idPaciente.val()) {
+                Swal.fire({ title: 'Atenção', text: 'Selecione o paciente antes de salvar.', icon: 'warning' });
+                return false;
+            }
+            return true;
+        });
     });
 
     document.addEventListener("show.bs.modal", function (event) {
@@ -1225,177 +1166,164 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
 
 
     $(document).ready(function () {
+        // HOM-006-G5: cada consulta pertence aos filtros atuais do formulario.
+        const $form = $('#frmAgendarConsulta');
+        const $quantidade = $form.find('input[name="recorrencia"]');
+        $quantidade.attr({ min: 1, max: 52, step: 1 });
+        let versao = 0;
+        let assinatura = null;
+        let estados = {};
 
-        $('#mdlAgendamento').on('shown.bs.modal', function () { });
-
-        function carregarSugestoes() {
-
-            let isRetorno = $("#chkRetorno").is(":checked");
-
-            let params = {
-                p_data_agendamento: $('input[name="data_inicio"]').val(),
-                p_hora_agendamento: $('input[name="hora_inicio"]').val(),
-                p_tipo: isRetorno ? 'retorno' : 'recorrencia',
-                p_periodo: isRetorno ? null : $('select[name="peridos"]').val(),
-                p_qtd_recorrencia: isRetorno ? null : $('input[name="recorrencia"]').val(),
-                p_estabelecimento_id: <?= $estabelecimento->id ?>,
-                p_profissional_id: $('select[name="profissional_id"]').val(),
-                p_servico_id: $('select[name="servico_id"]').val(),
-                p_local_id: $('select[name="local_id"]').val(),
-                p_convenio_id: $('select[name="convenio_id"]').val()
+        function filtrosSugestoes() {
+            return {
+                p_data_agendamento: $form.find('input[name="data_inicio"]').val(),
+                p_hora_agendamento: $form.find('input[name="hora_inicio"]').val(),
+                p_profissional_id: $form.find('select[name="profissional_id"]').val(),
+                p_servico_id: $form.find('select[name="servico_id"]').val(),
+                p_local_id: $form.find('select[name="local_id"]').val(),
+                p_convenio_id: $form.find('select[name="convenio_id"]').val(),
+                retorno: $form.find('#chkRetorno').is(':checked'),
+                periodo: $form.find('select[name="peridos"]').val() || '',
+                quantidade: String($quantidade.val() ?? '')
             };
+        }
 
+        function limparSugestoes() {
+            ++versao;
+            assinatura = null;
+            estados = {};
+            $('#lista-retorno, #lista-sugestoes').empty();
+            $('#box-retorno, #box-sugestoes').hide();
+        }
 
-            /** ------------------------------
-             * 1) TRATAMENTO IMEDIATO DOS BOXES
-             * ------------------------------ */
-
-            // Se desmarcar retorno → esconder + limpar imediatamente
-            if (!isRetorno) {
-                $("#box-retorno").hide();
-                $("#lista-retorno").html("");
+        function consultar(tipo, filtros, atual) {
+            const isRetorno = tipo === 'retorno';
+            const $lista = $(isRetorno ? '#lista-retorno' : '#lista-sugestoes');
+            const $box = $(isRetorno ? '#box-retorno' : '#box-sugestoes');
+            const solicitadas = isRetorno ? 1 : Number(filtros.quantidade);
+            estados[tipo] = { status: 'pendente', solicitadas };
+            $box.show();
+            $lista.text('Carregando...');
+            const vigente = () => atual === versao && assinatura === JSON.stringify(filtrosSugestoes());
+            const falhar = mensagem => {
+                estados[tipo].status = 'erro';
+                $lista.text(mensagem);
+            };
+            if (!isRetorno && (!/^[1-9][0-9]?$/.test(filtros.quantidade) || solicitadas > 52)) {
+                falhar('Informe de 1 a 52 recorrências.');
+                return;
             }
-
-            // Recorrência: se período ou quantidade vazios → esconder só recorrência
-            if (!isRetorno && (!params.p_periodo || !params.p_qtd_recorrencia)) {
-                $("#box-sugestoes").hide();
-                $("#lista-sugestoes").html("");
-                return; // NÃO CHAMA O AJAX
+            if (!isRetorno && !filtros.periodo) {
+                falhar('Selecione uma periodicidade válida.');
+                return;
             }
-
-
-            /** ------------------------------
-             * 2) CHAMADA AJAX NORMAL
-             * ------------------------------ */
+            if (!filtros.p_data_agendamento) {
+                falhar('Informe uma data válida.');
+                return;
+            }
+            const { retorno, periodo, quantidade, ...vinculos } = filtros;
             $.ajax({
-              url: '<?= $this->Url->build(['controller' => 'Agendamentos', 'action' => 'sugestoes']) ?>',
+                url: '<?= $this->Url->build(['controller' => 'Agendamentos', 'action' => 'sugestoes']) ?>',
                 method: 'GET',
-                data: params,
-
-                beforeSend: function () {
-                    if (isRetorno) {
-                        $("#box-retorno").show();
-                        $("#lista-retorno").html(`
-                <div class="d-flex justify-content-center py-3">
-                    <div class="spinner-border text-primary" role="status" style="width: 2.2rem; height: 2.2rem;">
-                        <span class="visually-hidden">Carregando...</span>
-                    </div>
-                </div>`);
-                    } else {
-                        $("#box-sugestoes").show();
-                        $("#lista-sugestoes").html(`
-                <div class="d-flex justify-content-center py-3">
-                    <div class="spinner-border text-primary" role="status" style="width: 2.2rem; height: 2.2rem;">
-                        <span class="visually-hidden">Carregando...</span>
-                    </div>
-                </div>
-            `);
-                    }
-                },
-
-                dataType: "json",
-
+                dataType: 'json',
+                data: { ...vinculos, p_tipo: tipo, p_periodo: isRetorno ? null : periodo,
+                    p_qtd_recorrencia: isRetorno ? null : solicitadas },
                 success: function (res) {
-
-                    let tabela = `
-                            <div class="d-flex justify-content-center" style="padding-top: 15px;">
-
-                                <table class="table table-sm w-100 spike-table"
-                                    style="
-                                        max-width: 100%; 
-                                        background:#fff; 
-                                        border-radius:16px; 
-                                        overflow:hidden; 
-                                        box-shadow:0 3px 10px rgba(0,0,0,0.06);
-                                    ">
-
-                                    <thead 
-                                        style="
-                                            background:#f4f6f9;
-                                            color:#6c757d;
-                                            font-weight:400;
-                                            border-bottom:1px solid #eceff3;
-                                        ">
-                                        <tr class="text-center">
-                                            <th style="padding:12px; font-size:14px; font-weight:400;">Dia da Semana</th>
-                                            <th style="padding:12px; font-size:14px; font-weight:400;">Atendimento</th>
-                                            <th style="padding:12px; font-size:14px; font-weight:400;">Data</th>
-                                            <th style="padding:12px; font-size:14px; font-weight:400;">Hora</th>
-                                        </tr>
-                                    </thead>
-
-                                    <tbody class="spike-body">
-                            `;
-
-
-                    let inputsHidden = "";
-
-                    res.horarios.forEach((item, index) => {
-
-                        const partes = item.dia.split("-");
-                        const dataFormatada = `${partes[2]}/${partes[1]}/${partes[0]}`;
-
-                        tabela += `
-                        <tr class="text-center spike-row">
-                            <td style="padding:10px 6px;">${item.dia_semana_nome}</td>
-                            <td style="padding:10px 6px;">${isRetorno ? 'Retorno' : 'Sugestão'}</td>
-                            <td style="padding:10px 6px;">${dataFormatada}</td>
-                            <td style="padding:10px 6px;">${item.horario_inicio}</td>
-                        </tr>
-                `;
-
-                        if (isRetorno) {
-                            inputsHidden += `
-                <input type="hidden" name="retorno[data_inicio]" value="${item.dia}">
-                <input type="hidden" name="retorno[hora_inicio]" value="${item.horario_inicio}">
-                <input type="hidden" name="retorno[hora_fim]" value="${item.horario_fim}">
-            `;
-                        } else {
-                            inputsHidden += `
-                <input type="hidden" name="agenda_recorrente[${index}][data_inicio]" value="${item.dia}">
-                <input type="hidden" name="agenda_recorrente[${index}][hora_inicio]" value="${item.horario_inicio}">
-                <input type="hidden" name="agenda_recorrente[${index}][hora_fim]" value="${item.horario_fim}">
-            `;
+                    if (!vigente()) return;
+                    const horarios = res && res.horarios;
+                    if (!res || res.success !== true || !Array.isArray(horarios) || horarios.length > solicitadas
+                        || !horarios.every(item => item && typeof item.dia === 'string'
+                            && /^\d{4}-\d{2}-\d{2}$/.test(item.dia)
+                            && typeof item.horario_inicio === 'string'
+                            && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(item.horario_inicio))) {
+                        falhar('Não foi possível consultar os horários.');
+                        return;
+                    }
+                    estados[tipo] = { status: horarios.length ? 'pronto' : 'vazio', solicitadas, encontradas: horarios.length };
+                    $lista.empty();
+                    if (!horarios.length) {
+                        $lista.text('Nenhum horário disponível.');
+                        return;
+                    }
+                    if (horarios.length < solicitadas) {
+                        $lista.append($('<div>').addClass('alert alert-warning py-2').text(
+                            `Foram encontrados horários para ${horarios.length} das ${solicitadas} recorrências solicitadas.`));
+                    }
+                    const $tabela = $('<table>').addClass('table table-sm w-100 spike-table');
+                    const $cabecalho = $('<tr>').addClass('text-center');
+                    for (const titulo of ['Dia da Semana', 'Atendimento', 'Data', 'Hora']) {
+                        $cabecalho.append($('<th>').text(titulo));
+                    }
+                    $tabela.append($('<thead>').append($cabecalho));
+                    const $corpo = $('<tbody>').addClass('spike-body');
+                    horarios.forEach((item, index) => {
+                        const data = item.dia.split('-').reverse().join('/');
+                        const $linha = $('<tr>').addClass('text-center spike-row');
+                        for (const valor of [item.dia_semana_nome ?? '', isRetorno ? 'Retorno' : 'Sugestão', data, item.horario_inicio]) {
+                            $linha.append($('<td>').text(String(valor)));
+                        }
+                        $corpo.append($linha);
+                        const prefixo = isRetorno ? 'retorno' : `agenda_recorrente[${index}]`;
+                        // O contrato retorna apenas HH:MI do fim. Nao inferir data final:
+                        // fn_agendamento calcula o termino real, inclusive em outro dia.
+                        for (const [campo, valor] of Object.entries({ data_inicio: item.dia, hora_inicio: item.horario_inicio })) {
+                            $lista.append($('<input>').attr({ type: 'hidden', name: `${prefixo}[${campo}]`, value: valor }));
                         }
                     });
-
-                    tabela += `
-            </tbody>
-        </table>
-    </div>
-    `;
-
-                    if (isRetorno) {
-                        $("#lista-retorno").html(tabela + inputsHidden);
-                    } else {
-                        $("#lista-sugestoes").html(tabela + inputsHidden);
-                    }
+                    $lista.append($('<div>').addClass('table-responsive').append($tabela.append($corpo)));
                 },
-
-                error: function () {
-                    if (isRetorno)
-                        $("#lista-retorno").html("Erro ao obter sugestão de retorno.");
-                    else
-                        $("#lista-sugestoes").html("Erro ao obter sugestões.");
+                error: function (xhr) {
+                    if (!vigente()) return;
+                    const resposta = xhr.responseJSON;
+                    falhar(xhr.status === 422 && resposta && resposta.success === false
+                        && typeof resposta.error === 'string' && resposta.error.length > 0
+                        ? resposta.error
+                        : (isRetorno ? 'Erro ao obter sugestão de retorno.' : 'Erro ao obter sugestões.'));
                 }
             });
         }
 
-        // Dispara ao alterar qualquer coisa
-        $(
-            "input[name='recorrencia'], " +
-            "select[name='peridos'], " +
-            "input[name='data_inicio'], " +
-            "input[name='hora_inicio'], " +
-            "select[name='profissional_id'], " +
-            "select[name='servico_id'], " +
-            "select[name='local_id'], " +
-            "select[name='convenio_id'], " +
-            "#chkRetorno"
-        ).on('change', function () {
-            carregarSugestoes();
+        function carregarSugestoes() {
+            limparSugestoes();
+            const filtros = filtrosSugestoes();
+            assinatura = JSON.stringify(filtros);
+            const atual = versao;
+            // O lote existente permite retorno e recorrencias juntos.
+            if (filtros.retorno) consultar('retorno', filtros, atual);
+            if (filtros.quantidade !== '') consultar('recorrencia', filtros, atual);
+        }
+
+        $form.data('intelixisSugestoesValidar', function () {
+            const filtros = filtrosSugestoes();
+            if (!filtros.retorno && filtros.quantidade === '') {
+                limparSugestoes();
+                return true;
+            }
+            if (assinatura !== JSON.stringify(filtros)) {
+                carregarSugestoes();
+                window.alert('Aguarde a atualização das sugestões antes de salvar.');
+                return false;
+            }
+            for (const estado of Object.values(estados)) {
+                if (estado.status !== 'pronto') {
+                    window.alert(estado.status === 'pendente' ? 'Aguarde a consulta dos horários.'
+                        : 'Revise as sugestões ou desmarque o retorno e limpe a quantidade de recorrências para salvar sem elas.');
+                    return false;
+                }
+            }
+            const rec = estados.recorrencia;
+            return !rec || rec.encontradas === rec.solicitadas || window.confirm(
+                `Foram encontrados horários para ${rec.encontradas} das ${rec.solicitadas} recorrências solicitadas. Confirma somente as encontradas?`);
         });
 
+        document.addEventListener('intelixis:cliente-criado', limparSugestoes);
+        $form.on('intelixis:sugestoes-reset', limparSugestoes);
+        $('#mdlAgendamento').on('hidden.bs.modal', limparSugestoes);
+        $form.find(
+            "input[name='recorrencia'], select[name='peridos'], input[name='data_inicio'], " +
+            "input[name='hora_inicio'], select[name='profissional_id'], select[name='servico_id'], " +
+            "select[name='local_id'], select[name='convenio_id'], #chkRetorno"
+        ).on('change', carregarSugestoes);
     });
 
 
@@ -1403,6 +1331,17 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
 
 
 <style>
+    /* Tabler Icons ja carregado pelo tema. Sem alterar fundo, borda ou interacao. */
+    #calendar .agenda-aniversario .fc-event-title::before,
+    #calendar .agenda-aniversario .fc-list-event-title::before {
+        content: "\f00f";
+        content: "\f00f" / "Aniversário do paciente";
+        font-family: tabler-icons;
+        font-weight: 400;
+        font-style: normal;
+        margin-inline-end: .35em;
+    }
+
     .fc-today-button {
         background-color: var(--bs-primary);
         border-color: var(--bs-primary);
@@ -1499,27 +1438,19 @@ document.addEventListener('intelixis:cliente-criado', function (event) {
         font-family: arial;
     }
 
-    <?php foreach ($status as $dadosStatus) { ?>
-
-        .form-check-<?= str_replace(" ", "-", strtolower($dadosStatus->nome)) ?> {
-            border-color:
-                <?= $dadosStatus->cor ?>
-            ;
-            border: 4px solid
-                <?= $dadosStatus->cor ?>
-            ;
-            !important;
+    <?php foreach ($status as $dadosStatus) {
+        $corStatus = (string)$dadosStatus->cor;
+        if (!preg_match('/\A#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\z/', $corStatus)) {
+            $corStatus = '#6c757d';
         }
-
-        .form-check-<?= str_replace(" ", "-", strtolower($dadosStatus->nome)) ?>:checked {
-            background-color:
-                <?= $dadosStatus->cor ?>
-            ;
-            border-color:
-                <?= $dadosStatus->cor ?>
-            ;
+    ?>
+        .form-check-status-<?= (int)$dadosStatus->id ?> {
+            border: 4px solid <?= h($corStatus) ?> !important;
         }
-
+        .form-check-status-<?= (int)$dadosStatus->id ?>:checked {
+            background-color: <?= h($corStatus) ?>;
+            border-color: <?= h($corStatus) ?>;
+        }
     <?php } ?>
     #genericModal {
         z-index: 1200;

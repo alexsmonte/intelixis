@@ -26,7 +26,6 @@ class EstabelecimentosControllerTest extends TestCase
         'app.Contas',
         'app.Assinaturas',
         'app.Agendamentos',
-        'app.Bloqueios',
         'app.Clientes',
         'app.Convenios',
         'app.Locais',

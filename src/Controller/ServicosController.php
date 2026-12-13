@@ -118,7 +118,6 @@ class ServicosController extends AppController
 
     public function visualizar($id = null)
     {
-        //$profissional = $this->Profissionais->get($id, contain: ['Estabelecimentos', 'Convenios', 'Servicos', 'Agendamentos', 'Bloqueios', 'Periodos']);
         $estabelecimentoId = $this->estabelecimentoAtual();
         $servico = $this->Servicos->find()
             ->where(['Servicos.id' => $id, 'Servicos.estabelecimento_id' => $estabelecimentoId])
@@ -126,7 +125,6 @@ class ServicosController extends AppController
                 'Convenios' => fn($q) => $q->where(['Convenios.estabelecimento_id' => $estabelecimentoId]),
                 'Profissionais' => fn($q) => $q->where(['Profissionais.estabelecimento_id' => $estabelecimentoId, 'Profissionais.tipo' => 1]),
                 'Agendamentos' => fn($q) => $q->where(['Agendamentos.estabelecimento_id' => $estabelecimentoId]),
-                'Bloqueios' => fn($q) => $q->where(['Bloqueios.estabelecimento_id' => $estabelecimentoId]),
                 'Periodos' => fn($q) => $q->where(['Periodos.estabelecimento_id' => $estabelecimentoId]),
             ])->firstOrFail();
         $this->set(compact('servico'));

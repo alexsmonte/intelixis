@@ -168,6 +168,25 @@ class PeriodosTable extends Table
         $rules->add($rules->existsIn(['local_id'], 'Locais'), ['errorField' => 'local_id']);
         $rules->add($rules->existsIn(['convenio_id'], 'Convenios'), ['errorField' => 'convenio_id']);
 
+        // DEC-006-81/82: programacoes individuais; bloqueios podem combinar vinculos.
+        $rules->add(function ($entity, $options): bool {
+            if (!in_array((int)$entity->get('cadeia_id'), [1, 2], true)) {
+                return true;
+            }
+
+            $quantidade = 0;
+            foreach (['profissional_id', 'servico_id', 'local_id', 'convenio_id'] as $campo) {
+                if ($entity->get($campo) !== null) {
+                    $quantidade++;
+                }
+            }
+
+            return $quantidade <= 1;
+        }, 'programacaoIndividual', [
+            'errorField' => 'cadeia_id',
+            'message' => __('Selecione apenas um vínculo para a programação.'),
+        ]);
+
         // HOM-003-018: nenhuma referencia opcional pode cruzar estabelecimentos.
         foreach (['profissional_id' => 'Profissionais', 'local_id' => 'Locais',
             'convenio_id' => 'Convenios'] as $campo => $alias) {

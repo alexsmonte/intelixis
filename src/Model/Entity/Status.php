@@ -9,14 +9,15 @@ use Cake\ORM\Entity;
  * Status Entity
  *
  * @property int $id
- * @property int $estabelecimento_id
+ * @property int|null $estabelecimento_id
  * @property string $nome
  * @property bool $ativar
+ * @property bool $ocupa_horario
  * @property string|null $cor
  * @property \Cake\I18n\DateTime|null $created
  * @property \Cake\I18n\DateTime|null $modified
  *
- * @property \App\Model\Entity\Estabelecimento $estabelecimento
+ * @property \App\Model\Entity\Estabelecimento|null $estabelecimento
  */
 class Status extends Entity
 {
@@ -30,12 +31,10 @@ class Status extends Entity
      * @var array<string, bool>
      */
     protected array $_accessible = [
-        'estabelecimento_id' => true,
+        '*' => false,
         'nome' => true,
         'ativar' => true,
         'cor' => true,
-        'created' => true,
-        'modified' => true,
-        'estabelecimento' => true,
+        'ocupa_horario' => true,
     ];
 }

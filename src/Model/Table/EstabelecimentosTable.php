@@ -17,7 +17,6 @@ use ArrayObject;
  * @property \App\Model\Table\AssinaturasTable&\Cake\ORM\Association\BelongsTo $Assinaturas
  * @property \App\Model\Table\AgendamentosTable&\Cake\ORM\Association\HasMany $Agendamentos
  * @property \App\Model\Table\AnexosTable&\Cake\ORM\Association\HasMany $Anexos
- * @property \App\Model\Table\BloqueiosTable&\Cake\ORM\Association\HasMany $Bloqueios
  * @property \App\Model\Table\CaixasTable&\Cake\ORM\Association\HasMany $Caixas
  * @property \App\Model\Table\CcustosTable&\Cake\ORM\Association\HasMany $Ccustos
  * @property \App\Model\Table\ClientesTable&\Cake\ORM\Association\HasMany $Clientes
@@ -81,9 +80,6 @@ class EstabelecimentosTable extends Table
             'foreignKey' => 'estabelecimento_id',
         ]);
         $this->hasMany('Anexos', [
-            'foreignKey' => 'estabelecimento_id',
-        ]);
-        $this->hasMany('Bloqueios', [
             'foreignKey' => 'estabelecimento_id',
         ]);
         $this->hasMany('Caixas', [

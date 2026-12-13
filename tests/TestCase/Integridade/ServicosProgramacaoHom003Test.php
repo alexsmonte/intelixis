@@ -17,13 +17,17 @@ class ServicosProgramacaoHom003Test extends Hom003Base
         $foreign = $this->servico(self::B);
         $p = $this->profissional();
         $weekly = $this->periodo(self::A, ['servico_id'=>$s->id]);
+        // Simular dado anterior a DEC-006-81, somente na transacao do teste.
+        $legado = $this->periodo(self::A, ['servico_id'=>$s->id]);
+        self::assertSame(1, $this->per->updateAll(['profissional_id'=>$p->id], ['id'=>$legado->id,'estabelecimento_id'=>self::A]));
         $preserved = [
             $this->periodo(self::A, ['servico_id'=>$s->id,'cadeia_id'=>2]),
             $this->periodo(self::A, ['servico_id'=>$s->id,'cadeia_id'=>3]),
             $this->periodo(self::A, ['servico_id'=>$other->id]),
             $this->periodo(self::B, ['servico_id'=>$foreign->id]),
             $this->periodo(self::A, ['profissional_id'=>$p->id]),
-            $this->periodo(self::A, ['servico_id'=>$s->id,'profissional_id'=>$p->id]),
+            $this->periodo(self::A, ['servico_id'=>$s->id,'profissional_id'=>$p->id,'cadeia_id'=>3]),
+            $legado,
         ];
         self::assertTrue((bool)$this->serv->get($s->id)->habilitar_programacao);
         self::assertFalse($this->serv->desabilitarProgramacaoServico((int)$s->id, self::B));
@@ -39,6 +43,8 @@ class ServicosProgramacaoHom003Test extends Hom003Base
         self::assertNotFalse($this->serv->save($re, ['associated'=>[]]));
         self::assertTrue((bool)$this->serv->get($s->id)->habilitar_programacao);
         self::assertFalse($this->per->exists(['id'=>$weekly->id]));
+        self::assertTrue($this->per->exists(['id'=>$legado->id,'estabelecimento_id'=>self::A,'servico_id'=>$s->id,'profissional_id'=>$p->id,'cadeia_id'=>1]));
+        foreach ($preserved as $period) { self::assertTrue($this->per->exists(['id'=>$period->id])); }
     }
 
 }

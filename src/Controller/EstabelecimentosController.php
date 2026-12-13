@@ -61,7 +61,7 @@ class EstabelecimentosController extends AppController
      */
     public function view($id = null)
     {
-        $estabelecimento = $this->Estabelecimentos->get($id, contain: ['Contas', 'Assinaturas', 'Extensoes', 'Usuarios', 'Agendamentos', 'Bloqueios', 'Clientes', 'Convenios', 'Locais', 'Periodos', 'Profissionais', 'Servicos', 'Status', 'Whatsapps']);
+        $estabelecimento = $this->Estabelecimentos->get($id, contain: ['Contas', 'Assinaturas', 'Extensoes', 'Usuarios', 'Agendamentos', 'Clientes', 'Convenios', 'Locais', 'Periodos', 'Profissionais', 'Servicos', 'Status', 'Whatsapps']);
         $this->set(compact('estabelecimento'));
     }
 

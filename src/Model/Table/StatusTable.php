@@ -49,7 +49,7 @@ class StatusTable extends Table
 
         $this->belongsTo('Estabelecimentos', [
             'foreignKey' => 'estabelecimento_id',
-            'joinType' => 'INNER',
+            'joinType' => 'LEFT',
         ]);
     }
 
@@ -62,9 +62,6 @@ class StatusTable extends Table
     public function validationDefault(Validator $validator): Validator
     {
         $validator
-            ->notEmptyString('estabelecimento_id');
-
-        $validator
             ->scalar('nome')
             ->maxLength('nome', 30)
             ->requirePresence('nome', 'create')
@@ -76,8 +73,13 @@ class StatusTable extends Table
             ->notEmptyString('ativar');
 
         $validator
+            ->boolean('ocupa_horario')
+            ->notEmptyString('ocupa_horario');
+
+        $validator
             ->scalar('cor')
             ->maxLength('cor', 10)
+            ->regex('cor', '/\A#[0-9a-fA-F]{6}\z/', 'Informe uma cor hexadecimal válida.')
             ->allowEmptyString('cor');
 
         return $validator;
@@ -92,10 +94,18 @@ class StatusTable extends Table
      */
     public function buildRules(RulesChecker $rules): RulesChecker
     {
-        $rules->add($rules->isUnique(['id']), ['errorField' => 'id']);
         $rules->add($rules->existsIn(['estabelecimento_id'], 'Estabelecimentos'), ['errorField' => 'estabelecimento_id']);
 
         return $rules;
+    }
+
+    /** Status globais e da clinica selecionada; inclui inativos para gestao e historico. */
+    public function findDoEstabelecimento(SelectQuery $query, int $estabelecimentoId): SelectQuery
+    {
+        return $query->where(['OR' => [
+            'Status.estabelecimento_id IS' => null,
+            'Status.estabelecimento_id' => $estabelecimentoId,
+        ]]);
     }
 
     public function findOrdenar(SelectQuery $query)

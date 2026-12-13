@@ -42,7 +42,7 @@ class Agendamento extends Entity
      * @var array<string, bool>
      */
     protected array $_accessible = [
-        'estabelecimento_id' => true,
+        '*' => false,
         'cliente_id' => true,
         'servico_id' => true,
         'statu_id' => true,
@@ -53,14 +53,5 @@ class Agendamento extends Entity
         'data_hora_inicio' => true,
         'data_hora_fim' => true,
         'descricao' => true,
-        'created' => true,
-        'modified' => true,
-        'estabelecimento' => true,
-        'cliente' => true,
-        'servico' => true,
-        'status' => true,
-        'profissional' => true,
-        'local' => true,
-        'convenio' => true,
     ];
 }

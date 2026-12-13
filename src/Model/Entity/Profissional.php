@@ -26,7 +26,6 @@ use Cake\ORM\Entity;
  *
  * @property \App\Model\Entity\Estabelecimento $estabelecimento
  * @property \App\Model\Entity\Agendamento[] $agendamentos
- * @property \App\Model\Entity\Bloqueio[] $bloqueios
  * @property \App\Model\Entity\Periodo[] $periodos
  * @property \App\Model\Entity\Convenio[] $convenios
  * @property \App\Model\Entity\Servico[] $servicos
@@ -66,7 +65,6 @@ class Profissional extends Entity
         'modified' => true,
         'estabelecimento' => true,
         'agendamentos' => true,
-        'bloqueios' => true,
         'periodos' => true,
         'convenios' => true,
         'servicos' => true,

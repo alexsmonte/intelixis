@@ -7,6 +7,16 @@
             const cep = ref(props.cepInicial || "");
             const carregando = ref(false);
             const erro = ref(null);
+            let geracao = 0;
+            let raiz = null;
+            const definirRaiz = el => { raiz = el; };
+            const limpar = () => {
+                ++geracao;
+                cep.value = '';
+                erro.value = null;
+                carregando.value = false;
+            };
+            const escopo = () => raiz?.closest('form') || document;
 
             const aplicarMascara = (autoSearch = true) => {
                 let valorLimpo = cep.value.replace(/\D/g, "");
@@ -25,7 +35,7 @@
             aplicarMascara(false);
 
             const setInputValue = (selector, value) => {
-                const el = document.querySelector(selector);
+                const el = escopo().querySelector(selector);
                 if (el) {
                     el.value = value || '';
                     el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -47,11 +57,15 @@
                     return;
                 }
 
+                const consulta = ++geracao;
+                const vigente = () => consulta === geracao;
+                const corresponde = () => vigente() && cep.value.replace(/\D/g, "") === cepLimpo;
                 carregando.value = true;
 
                 try {
                     const response = await fetch(`https://viacep.com.br/ws/${cepLimpo}/json/`);
                     const data = await response.json();
+                    if (!corresponde()) return;
 
                     if (data.erro) {
                         erro.value = "CEP não encontrado.";
@@ -67,10 +81,11 @@
                         setInputValue('#cidade', data.localidade);
                         setInputValue('#uf', data.uf);
                         
-                        const inputNumero = document.querySelector('#numero');
+                        const inputNumero = escopo().querySelector('#numero');
                         if (inputNumero) inputNumero.focus();
                     }
                 } catch (e) {
+                    if (!corresponde()) return;
                     setInputValue('#logradouro', '');
                     setInputValue('#bairro', '');
                     setInputValue('#cidade', '');
@@ -79,11 +94,11 @@
                     cep.value = ''; // Atualiza o Ref diretamente
                     erro.value = "Erro ao consultar o CEP.";
                 } finally {
-                    carregando.value = false;
+                    if (vigente()) carregando.value = false;
                 }
             };
 
-            return { cep, carregando, erro, aplicarMascara, buscarCep };
+            return { cep, carregando, erro, aplicarMascara, buscarCep, definirRaiz, limpar };
         },
 
         mounted() {
@@ -130,7 +145,9 @@
             const nodes = document.querySelectorAll('[data-vue="cep-autocomplete"]');
             nodes.forEach((el) => {
                 const cepInicial = el.dataset.cep || "";
-                createApp(CepAutocomplete, { cepInicial }).mount(el);
+                const instancia = createApp(CepAutocomplete, { cepInicial }).mount(el);
+                instancia.definirRaiz(el);
+                el.addEventListener('intelixis:limpar-cadastro-rapido', instancia.limpar);
             });
         });
     }

@@ -27,7 +27,6 @@ class ServicosTableTest extends TestCase
         'app.Servicos',
         'app.Estabelecimentos',
         'app.Agendamentos',
-        'app.Bloqueios',
         'app.Periodos',
         'app.Convenios',
         'app.Profissionais',

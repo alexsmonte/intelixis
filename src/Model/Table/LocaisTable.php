@@ -14,7 +14,6 @@ use Cake\Event\Event;
  *
  * @property \App\Model\Table\EstabelecimentosTable&\Cake\ORM\Association\BelongsTo $Estabelecimentos
  * @property \App\Model\Table\AgendamentosTable&\Cake\ORM\Association\HasMany $Agendamentos
- * @property \App\Model\Table\BloqueiosTable&\Cake\ORM\Association\HasMany $Bloqueios
  * @property \App\Model\Table\PeriodosTable&\Cake\ORM\Association\HasMany $Periodos
  *
  * @method \App\Model\Entity\Local newEmptyEntity()
@@ -56,9 +55,6 @@ class LocaisTable extends Table
             'joinType' => 'INNER',
         ]);
         $this->hasMany('Agendamentos', [
-            'foreignKey' => 'local_id',
-        ]);
-        $this->hasMany('Bloqueios', [
             'foreignKey' => 'local_id',
         ]);
         $this->hasMany('Periodos', [

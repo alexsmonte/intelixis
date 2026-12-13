@@ -13,6 +13,7 @@ function $(tag) {
   const node = {tag:tag.slice(1,-1),children:[], attributes:{}, textValue:null, classes:[],
     addClass(v) {this.classes.push(v); return this;},
     attr(v) { Object.assign(this.attributes,v); return this;},
+    one(event, fn) { this.once = {event, fn}; return this; },
     css() { return this; },
     text(v) {this.textValue=v; return this;},
     append(...children) {this.children.push(...children); return this;},
@@ -24,7 +25,7 @@ function $(tag) {
 $.ui={autocomplete:{prototype:{}}};
 const context={ $, document:{createTextNode(v){return {tag:'#text',textValue:v,children:[]};}} };
 // O PHP so e expandido pelo servidor: simular URLs ja renderizadas no teste JS.
-vm.runInNewContext(match[0].replace(/<\?=[\s\S]*?\?>/g, '/img/'),context,{filename});
+vm.runInNewContext(match[0].replace(/<\?=[\s\S]*?\?>/g, php => php.includes("'action' => 'foto'") ? '/painel/clientes/foto' : '/img/profile/'),context,{filename});
 const malicious='<img src=x onerror=alert(1)><script>alert(2)</script>';
 const targets=[];
 const rendered=$.ui.autocomplete.prototype._renderItem(targets,{value:malicious,aniversario:true,avatar:'../../malicioso.png'});
@@ -39,3 +40,27 @@ assert.ok(image,'Avatar exibido');
 assert.ok(image.attributes.src.endsWith('usuario-padrao.png'),'Avatar com traversal usa imagem padrao');
 assert.ok(children.some(x=>x.tag==='#text'&&x.textValue==='Feliz aniversário!!!'),'Mensagem de aniversario preservada');
 console.log('OK: autocomplete apresenta nome como texto seguro e preserva avatar/aniversario.');
+
+function imagem(item) {
+  return flatten($.ui.autocomplete.prototype._renderItem([], {value:'Paciente', ...item})).find(x => x.tag === 'img');
+}
+const foto = imagem({id:'97101', foto:true, avatar:'https://externo.invalid/foto.jpg'});
+assert.equal(foto.attributes.src, '/painel/clientes/foto/97101');
+assert.equal(foto.once.event, 'error');
+console.log('OK foto usa somente rota protegida e ID do paciente');
+for (const item of [{id:'97101',foto:false}, {id:'97101',foto:'true'}, {id:'97101'}, {id:'97101',foto:1}]) {
+  const img = imagem(item);
+  assert.ok(img.attributes.src.endsWith('usuario-padrao.png'));
+  assert.equal(img.once, undefined);
+}
+console.log('OK sem foto ou flag invalida utiliza avatar padrao');
+for (const id of ['../97101', '1?x=2', 'https://externo.invalid', '0', '', null, '1/2', [97101], {}, 1.5, -1]) {
+  const img = imagem({id,foto:true});
+  assert.ok(img.attributes.src.endsWith('usuario-padrao.png'));
+  assert.equal(img.once, undefined);
+}
+console.log('OK identificador invalido nao gera URL de fotografia');
+const elemento = {src: foto.attributes.src};
+foto.once.fn.call(elemento);
+assert.ok(elemento.src.endsWith('usuario-padrao.png'));
+console.log('OK erro de carregamento usa fallback de uma tentativa');

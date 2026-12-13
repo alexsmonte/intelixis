@@ -22,7 +22,7 @@ class ServicosProtecaoBancoHom003Test extends Hom003Base
         return $db;
     }
 
-    public function testOitoConstraintsProtegidas(): void
+    public function testSeteConstraintsProtegidas(): void
     {
         $rows = $this->banco()->execute("SELECT r.relname AS tabela, c.conname, c.confdeltype,
             c.convalidated::int AS validada, c.condeferrable::int AS adiavel,
@@ -34,7 +34,6 @@ class ServicosProtecaoBancoHom003Test extends Hom003Base
             ORDER BY r.relname, c.conname")->fetchAll('assoc');
         $expected = [
             'agendamentos' => ['fk_age_servico', 'r'],
-            'bloqueios' => ['fk_b_servico', 'r'],
             'convenios_servicos' => ['fk_conv_serv_servico', 'r'],
             'materiais' => ['materiais_servico_id_fkey', 'a'],
             'orcamentos_servicos' => ['fk_orcamentos_servicos_servico', 'a'],
@@ -42,7 +41,7 @@ class ServicosProtecaoBancoHom003Test extends Hom003Base
             'procedimentos' => ['fk_procedimentos_servicos1', 'a'],
             'profissionais_servicos' => ['fk_profissionais_has_servicos_servicos1', 'a'],
         ];
-        self::assertCount(8, $rows);
+        self::assertCount(7, $rows);
         foreach ($rows as $row) {
             self::assertArrayHasKey($row['tabela'], $expected);
             self::assertSame($expected[$row['tabela']], [$row['conname'], $row['confdeltype']]);
@@ -64,10 +63,16 @@ class ServicosProtecaoBancoHom003Test extends Hom003Base
 
     public static function dependenciasConhecidas(): array
     {
-        return array_map(static fn(string $t): array => [$t], [
-            'bloqueios', 'periodos', 'convenios_servicos', 'profissionais_servicos',
-            'orcamentos_servicos', 'procedimentos', 'agendamentos', 'materiais',
-        ]);
+        return [
+            'bloqueio em periodos' => ['periodos', true],
+            'programacao em periodos' => ['periodos', false],
+            'convenios_servicos' => ['convenios_servicos'],
+            'profissionais_servicos' => ['profissionais_servicos'],
+            'orcamentos_servicos' => ['orcamentos_servicos'],
+            'procedimentos' => ['procedimentos'],
+            'agendamentos' => ['agendamentos'],
+            'materiais' => ['materiais'],
+        ];
     }
 
     /** Inserções pontuais isolam o teste das FKs das validações da aplicação. */
@@ -87,28 +92,30 @@ class ServicosProtecaoBancoHom003Test extends Hom003Base
             'documento'=>(string)random_int(10000000000, 99999999999)]);
     }
 
-    private function vincular(string $tabela, int $sid): void
+    private function vincular(string $tabela, int $sid, bool $bloqueio = false): void
     {
         switch ($tabela) {
             case 'agendamentos':
                 $status = $this->inserir('status', ['estabelecimento_id'=>self::A,
                     'nome'=>$this->nome(),'ativar'=>'true']);
-                $this->inserir($tabela, ['estabelecimento_id'=>self::A,'servico_id'=>$sid,
+                \App\Service\ContextoAuditoria::executar($this->banco(), 9102, fn () => $this->inserir($tabela, ['estabelecimento_id'=>self::A,'servico_id'=>$sid,
                     'statu_id'=>$status,'cliente_id'=>$this->cliente(),
                     'profissional_id'=>$this->profissional()->id,
-                    'data_hora_inicio'=>'2026-12-07 09:00:00','data_hora_fim'=>'2026-12-07 09:30:00']);
+                    'data_hora_inicio'=>'2026-12-07 09:00:00','data_hora_fim'=>'2026-12-07 09:30:00']));
                 break;
             case 'materiais':
                 $produto = $this->inserir('produtos', ['estabelecimento_id'=>self::A,
                     'nome'=>$this->nome(),'unidade'=>'UN','valor_unitario'=>'10.00']);
                 $this->inserir($tabela, ['servico_id'=>$sid,'produto_id'=>$produto,'quantidade'=>'1.000']);
                 break;
-            case 'bloqueios':
-                $this->inserir($tabela, ['estabelecimento_id'=>self::A,'servico_id'=>$sid,
-                    'data_inicio'=>'2026-12-07','data_fim'=>'2026-12-07']);
-                break;
             case 'periodos':
-                $this->periodo(self::A,['servico_id'=>$sid]);
+                if ($bloqueio) {
+                    $this->inserir($tabela, ['estabelecimento_id'=>self::A,'servico_id'=>$sid,
+                        'data_hora_inicio'=>'2030-06-10 08:00:00','data_hora_fim'=>'2030-06-10 12:00:00',
+                        'dia_semana'=>2,'cadeia_id'=>3,'status'=>'true']);
+                } else {
+                    $this->periodo(self::A,['servico_id'=>$sid]);
+                }
                 break;
             case 'convenios_servicos':
                 $this->gravar($this->cj,['convenio_id'=>$this->convenio()->id,'servico_id'=>$sid]);
@@ -134,14 +141,17 @@ class ServicosProtecaoBancoHom003Test extends Hom003Base
     }
 
     #[DataProvider('dependenciasConhecidas')]
-    public function testBancoBloqueiaExclusaoComVinculo(string $tabela): void
+    public function testBancoBloqueiaExclusaoComVinculo(string $tabela, bool $bloqueio = false): void
     {
         $s = $this->servico();
         $sid = (int)$s->id;
         $db = $this->banco();
-        $this->vincular($tabela,$sid);
+        $this->vincular($tabela,$sid,$bloqueio);
         $antes = $db->execute('SELECT * FROM public.' . $tabela . ' WHERE servico_id = :s ORDER BY id',['s'=>$sid])->fetchAll('assoc');
         self::assertCount(1,$antes);
+        if ($bloqueio) {
+            self::assertSame(3, (int)$antes[0]['cadeia_id']);
+        }
         $erro = null;
         try {
             $db->transactional(fn() => $this->serv->deleteAll(['id'=>$sid,'estabelecimento_id'=>self::A]));

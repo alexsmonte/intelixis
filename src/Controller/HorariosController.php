@@ -859,8 +859,27 @@ public function getDisponiveis()
 
     try {
         $data = $this->request->getData();
-        $estabelecimentoId = $this->getRequest()->getSession()->read('Auth.Estabelecimento.id');
-        if (!$estabelecimentoId) throw new \Exception('Estabelecimento não encontrado.');
+        $estabelecimentoId = (int)$this->getRequest()->getSession()->read('Auth.Estabelecimento.id');
+        if ($estabelecimentoId <= 0) {
+            return $this->response->withStatus(403)->withStringBody(json_encode([
+                'success' => false, 'error' => 'Selecione um estabelecimento.', 'horarios' => [],
+            ]));
+        }
+        $vinculos = is_array($data) ? $this->fetchTable('Agendamentos')
+            ->normalizarVinculosDisponibilidade($data, $estabelecimentoId) : null;
+        if ($vinculos === null) {
+            return $this->response->withStatus(422)->withStringBody(json_encode([
+                'success' => false, 'error' => 'Vínculo inválido.', 'horarios' => [],
+            ]));
+        }
+
+        if (!$this->fetchTable('Agendamentos')->possuiIntervaloDeAtendimentoValido($estabelecimentoId)) {
+            return $this->response->withStatus(422)->withStringBody(json_encode([
+                'success' => false,
+                'error' => 'Configure o intervalo de atendimento nas configurações do estabelecimento.',
+                'horarios' => [],
+            ]));
+        }
 
         $conn = ConnectionManager::get('default');
         $sql = "SELECT * FROM public.fn_horarios_disponiveis(
@@ -875,21 +894,30 @@ public function getDisponiveis()
 
         $horarios = $conn->execute($sql, [
             'estabelecimento_id' => $estabelecimentoId,
-            'profissional_id' => !empty($data['profissional_id']) ? (int)$data['profissional_id'] : null,
-            'servico_id' => !empty($data['servico_id']) ? (int)$data['servico_id'] : null,
-            'local_id' => !empty($data['local_id']) ? (int)$data['local_id'] : null,
-            'convenio_id' => !empty($data['convenio_id']) ? (int)$data['convenio_id'] : null,
+            'profissional_id' => $vinculos['profissional_id'],
+            'servico_id' => $vinculos['servico_id'],
+            'local_id' => $vinculos['local_id'],
+            'convenio_id' => $vinculos['convenio_id'],
             'data_inicio' => $data['data_inicio'] ?? date('Y-m-d'),
             'data_fim' => $data['data_fim'] ?? date('Y-m-d', strtotime('+7 days'))
         ])->fetchAll('assoc');
 
-        // Retorna JSON puro
-        echo json_encode(['success' => true, 'horarios' => $horarios]);
+        // Retornar a resposta pelo CakePHP, sem encerrar o processo.
+        return $this->response->withStringBody(json_encode(['success' => true, 'horarios' => $horarios]));
     } catch (\Throwable $e) {
-        echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+        // DEC-006-88: reconhecer somente o SQLSTATE dedicado ao limite.
+        for ($erro = $e; $erro !== null; $erro = $erro->getPrevious()) {
+            if ($erro->getCode() === 'P0366'
+                || ($erro instanceof \PDOException && ($erro->errorInfo[0] ?? null) === 'P0366')) {
+                return $this->response->withStatus(422)->withStringBody(json_encode([
+                    'success' => false, 'error' => 'Selecione um período de até 366 dias.', 'horarios' => [],
+                ]));
+            }
+        }
+        return $this->response->withStatus(500)->withStringBody(json_encode([
+            'success' => false, 'error' => 'Não foi possível consultar os horários.', 'horarios' => [],
+        ]));
     }
-
-    exit;
 }
 
 
@@ -901,19 +929,19 @@ public function getDisponiveis()
     $estabelecimentoId = $this->getRequest()->getSession()->read('Auth.Estabelecimento.id');
 
     $profissionais = $this->fetchTable('Profissionais')->find('list')
-        ->where(['estabelecimento_id' => $estabelecimentoId])
+        ->where(['estabelecimento_id' => $estabelecimentoId, 'ativar' => true, 'tipo' => 1])
         ->all();
 
     $convenios = $this->fetchTable('Convenios')->find('list')
-        ->where(['estabelecimento_id' => $estabelecimentoId])
+        ->where(['estabelecimento_id' => $estabelecimentoId, 'ativar' => true])
         ->all();
 
     $servicos = $this->fetchTable('Servicos')->find('list')
-        ->where(['estabelecimento_id' => $estabelecimentoId])
+        ->where(['estabelecimento_id' => $estabelecimentoId, 'ativar' => true])
         ->all();
 
     $locais = $this->fetchTable('Locais')->find('list')
-        ->where(['estabelecimento_id' => $estabelecimentoId])
+        ->where(['estabelecimento_id' => $estabelecimentoId, 'ativar' => true])
         ->all();
 
         $agendamentos = $this->fetchTable('Agendamentos')->find()

@@ -25,7 +25,6 @@ class ProfissionaisControllerTest extends TestCase
         'app.Profissionais',
         'app.Estabelecimentos',
         'app.Agendamentos',
-        'app.Bloqueios',
         'app.Periodos',
         'app.Convenios',
         'app.Servicos',

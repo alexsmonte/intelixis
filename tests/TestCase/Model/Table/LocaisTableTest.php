@@ -27,7 +27,6 @@ class LocaisTableTest extends TestCase
         'app.Locais',
         'app.Estabelecimentos',
         'app.Agendamentos',
-        'app.Bloqueios',
         'app.Periodos',
     ];
 

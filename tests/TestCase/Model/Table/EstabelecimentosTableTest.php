@@ -29,7 +29,6 @@ class EstabelecimentosTableTest extends TestCase
         'app.Assinaturas',
         'app.Agendamentos',
         'app.Anexos',
-        'app.Bloqueios',
         'app.Caixas',
         'app.Ccustos',
         'app.Clientes',
